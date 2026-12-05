@@ -266,3 +266,10 @@ Cảnh `scenes/dream_meadow.tscn`, dựng trong `scripts/meadow/dream_meadow.gd`
 - Bóng đen ở khu vui chơi: dùng lại người MIT Rocketbox của khu phố (`assets/rocketbox/townsfolk/`, MIT), tô bằng `shadow_figure.gdshader`. Hộp thoại (`speech_bubble.gdshader`), dây cờ (`meadow_flag.gdshader`), đu dây xoay và pháo hoa đều tự dựng bằng code.
 - Đã cân nhắc và loại: Jacaranda Tree (208 MB), các cụm cỏ Grass Medium (hơn 1 triệu đa giác mỗi cụm, không rải nổi cả cánh đồng), "Big T" trên Poly Pizza (hóa ra là một nhân vật, không phải lều xiếc), dây đèn Holiday Lights (tọa độ hỏng, đã xóa).
 
+
+## Quicksand — font menu Dream School
+
+- Nguồn: https://github.com/google/fonts/tree/main/ofl/quicksand (bản biến thiên `Quicksand[wght].ttf`, lấy ngày 2026-12-05).
+- Tác giả: The Quicksand Project Authors. Giấy phép: SIL Open Font License 1.1, bản gốc ở `assets/fonts/OFL-Quicksand.txt`.
+- SHA-256: `39c9b64223561f56aaff6062a6f04063c4fc86809ad6768722c06614d977e1cc`.
+- Dùng cho tiêu đề "DREAM SCHOOL" (độ đậm 700, vẽ vào SubViewport rồi cắt thành mảnh pha lê bằng `fractured_title.gdshader`) và chữ trong menu chính (600). Có đủ dấu tiếng Việt.

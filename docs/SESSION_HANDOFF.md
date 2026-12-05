@@ -128,6 +128,24 @@ Thắng Đêm 1, bấm Enter ("Về nhà ngủ") là vào `scenes/dream_meadow.t
 - Tối ưu (đo bằng `tools/bench_meadow.gd`, `MEADOW_QUALITY=0|1|2`): mức đồ họa trong Cài đặt quyết định lượng cỏ, tầm cỏ dày, SSAO, DOF, tầm bóng; mức Nhẹ còn vẽ 3D ở 75% rồi FSR phóng lên và tắt bóng của cây. Bồ công anh và bụi cây đã giảm lưới. Trời chỉ tính lại bản đồ phản chiếu khi độ sáng đổi. Trên RTX 3060 ở chỗ nặng nhất (cạnh cây, ban ngày): Nhẹ 367 FPS, Cân bằng 233, Cao 177 (trước khi tối ưu: 160).
 - Kiểm tra: `tools/validate_meadow.gd` (gồm cả đi thật qua chỗ gập tới lều). Ảnh: `tools/capture_meadow.gd` ra `docs/meadow-*.png`, cảnh đêm là `meadow-night-*`. Trên RTX 3060, mức Cân bằng ban đêm được 171–206 FPS.
 
+## Menu chính Dream School (2026-12-05)
+
+Màn hình đầu đổi tên thành **Dream School** (chơi chữ). Bỏ hẳn phòng học tối, bác bảo vệ và chữ đỏ rung, vì người dùng đã dặn không ma quỷ, máu me hay kinh dị. `scripts/menu_scene.gd` đã xóa.
+
+- Nền (`scripts/menu/dream_backdrop.gd`): dựng `dream_meadow.tscn` ở chế độ `preview`, tắt `_process` của nó. Backdrop tự điều khiển trời, đèn và cá (`_paint`, gọi `_tick_fish`). Có camera, hậu kỳ dreamcore và nhạc `dream_ambient` riêng.
+  - Mở màn ở "chỗ sáng" tối, sau 1,4 giây trời trong dần ra.
+  - Bốn góc máy (`SHOTS`: Cây và giường, Bầy cá, Cánh đồng, Trên cao): lượn chậm quanh cây, tự chuyển sau 26 giây, lướt sang góc mới trong 3,5 giây, nghiêng nhẹ theo chuột. `FRAME_YAW` đẩy vật chính sang phải để chừa chỗ cho nút.
+  - Bốn bầu trời (`SKIES`): Trời trong, Chỗ sáng, Hoàng hôn (có đèn trời bay lên), Đêm sao (có đom đóm). Chuyển trời bằng cách trộn dần, không cắt cảnh. Hoàng hôn dùng uniform mới `dusk` trong `meadow_sky.gdshader`, mặc định 0 nên giấc mơ thật không đổi.
+  - Bong bóng bấm được (`menu_bubble.gdshader`, instance uniform): tối đa 12 quả, thỉnh thoảng có quả vàng. Bấm thì vỡ ra tia sáng và kêu chuông. Bấm vào cá thì cá lộn một vòng rồi bơi vụt đi. Rê chuột lên vật bấm được thì con trỏ thành bàn tay. Chọn vật theo toạ độ màn hình, không dùng physics.
+- Tiêu đề (`scripts/menu/fractured_title.gd` + `fractured_title.gdshader`): chữ Quicksand vẽ vào SubViewport rồi cắt thành mảnh pha lê đổi màu pastel. Mở menu thì các mảnh ghép lại từ trái sang. Rê chuột thì mảnh hé ra, vết nứt sáng lên. Bấm thì vỡ tung rồi tự liền lại.
+- Giao diện (`scripts/main_menu.gd`):
+  - Nút kính mờ dùng theme dựng bằng code (`dream_theme`). Rê chuột lên nút thì nút nghiêng ra và kêu một nốt ngũ cung; các nút hiện lần lượt.
+  - Góc phải dưới có bốn ô chọn trời và mũi tên đổi góc máy. Trời đã chọn lưu ở `user://menu.cfg` (`save_path`).
+  - Esc quay về trang chính. Cài đặt dùng chung `settings_panel.gd`, menu chỉ phủ lại giao diện kính.
+- Nút **Cửa hàng** mới chỉ là chỗ chờ: `open_shop()` hiện dòng "Cửa hàng sắp mở". Người dùng sẽ tự làm kiến trúc backend bằng stack khác; đừng tự dựng backend hay tiền tệ.
+- Tên cửa sổ đặt lúc chạy (`DisplayServer.window_set_title("Dream School")`). `config/name` trong `project.godot` giữ nguyên, vì thư mục save `user://` đi theo tên đó.
+- Kiểm tra: `tools/validate_menu.gd` (24 kiểm tra). Ảnh: `tools/capture_menu.gd` ra `docs/menu-*.png` (`MENU_VIEW=a,b` để chụp vài cảnh). Lệnh chụp mở cửa sổ thật, đụng chuột vào là lệch ảnh.
+
 ## Cách chạy
 
 ```sh

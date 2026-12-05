@@ -16,6 +16,7 @@ uniform float dark_energy = 0.22;
 uniform vec3 dark_tint : source_color = vec3(0.55, 0.68, 1.0);
 uniform float clear_energy = 0.8;
 uniform float clear_turn = 0.0;
+uniform float dusk : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 hole_dir = vec3(0.0, 0.85, -0.53);
 
 vec2 panorama(vec3 dir, float turn) {
@@ -65,6 +66,9 @@ void sky() {
 	// it floods the reflections and the ambient light. The DirectionalLight is the sun instead.
 	vec3 clear = min(texture(clear_sky, panorama(dir, clear_turn)).rgb, vec3(6.0)) * clear_energy;
 	clear = mix(clear, vec3(0.3, 0.42, 0.25), smoothstep(0.0, -0.2, dir.y));
+	// The menu's "Hoàng hôn hồng": the same clear sky gone warm and pink at the horizon, lilac above.
+	vec3 warm = mix(vec3(1.45, 0.66, 0.58), vec3(0.78, 0.62, 1.0), smoothstep(0.0, 0.55, dir.y));
+	clear = mix(clear, clear * warm + vec3(0.22, 0.07, 0.1) * (1.0 - smoothstep(0.0, 0.4, dir.y)), dusk);
 	vec3 day = mix(dark, clear, bright);
 	vec3 sky_night = min(texture(night_sky, panorama(dir, 0.0)).rgb, vec3(6.0)) * night_energy * night_tint;
 	sky_night = mix(sky_night, vec3(0.01, 0.015, 0.03), smoothstep(0.0, -0.2, dir.y));
