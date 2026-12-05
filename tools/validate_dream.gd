@@ -102,9 +102,21 @@ func run() -> void:
 	# 2. The board only exists in the past, lying east-west. Side-on it lands sideways.
 	var board: Node3D = dream.boards[0].node
 	check(board.is_in_group("dream_past") and board.is_in_group("dream_movable"), "2 the board is a memory that can be carried")
+	await stand(Vector3(0, 1.6, -52.5), Vector3(0, 1.6, -40))
+	cam.raised = true
+	await frames(2)
+	check(cam.prompt.visible and cam.prompt.text.contains("chưa có gì trong khung"), "2 aiming away from the board, the camera says nothing is in frame")
+	await snap()
+	check(not cam.keeps_something() and cam.prompt.text.contains("không giữ được gì"), "2 a photo of nothing says so")
 	await stand(Vector3(-2, 1.6, -52.5), Vector3(-2, 0, -57))
+	cam.raised = true
+	await frames(2)
+	check(cam.prompt.text.contains("đã có vật trong khung"), "2 aiming at the board, the camera says it is in frame")
+	cam.raised = false
 	await snap()
 	check(cam.photo.movables.has(board), "2 the photo keeps the board")
+	await frames(2)
+	check(cam.prompt.visible and cam.prompt.text.begins_with("F ·"), "2 with a photo kept, the prompt always names the F key")
 	await stand(Vector3(0, 1.6, -62.3), Vector3(0, 0, -66.8))
 	await put_down()
 	check(not board.is_in_group("dream_past"), "2 put down, it is real")

@@ -176,6 +176,19 @@ func _open(id: String) -> void:
 	actor.height = 1.7
 	view.setup(world.hud, role.name, close, actor)
 
+# A conversation with someone who is not in CAST (the shop clerk): the caller adds the lines.
+func open_custom(speaker: String, look: String) -> Control:
+	talking = "custom"
+	world.player.enabled = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	view = Dialogue.new()
+	var actor: Node3D = Person.new()
+	actor.look = look
+	actor.motion = "talk"
+	actor.height = 1.7
+	view.setup(world.hud, speaker, close, actor)
+	return view
+
 func close() -> void:
 	if view == null:
 		return

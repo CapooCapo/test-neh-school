@@ -149,6 +149,16 @@ Model trong `assets/kitchen/`, đều CC0 1.0, lấy ngày 2026-11-14. Trang g�
 - "cutlery sounds" (https://opengameart.org/content/cutlery-sounds): đặt lon xuống bàn, cầm đũa.
 - Dùng lại âm thanh đã có của game: `paper.wav` (xé gói), `water_drip.wav` (thả mì), `water_leak.wav` (chắt nước), `chair_scrape.wav` (kéo ghế).
 
+### Quầy pha chế (`scripts/town/bar_counter.gd`, `scripts/town/bar_service.gd`, `scripts/town/bar/`)
+
+File do người làm game tự thêm vào, **giấy phép chưa xác nhận** (cần ghi nguồn và giấy phép trước khi phát hành).
+- `assets/audio/iceCup.mp3` (viên đá vào ly, dùng đoạn 0–0,72 s) và `assets/audio/mix.mp3` (khuấy muỗng, dùng đoạn 0,9–1,7 s): phát khi thả đá, hoặc khi thêm đường, chanh, khuấy.
+- `assets/audio/kitchen/free_stylized_coffee_machine_3d_model.glb` (máy pha espresso): đặt trên bàn pha chế ở Cà Phê Bến Sông (xe cà phê CoffeeCart_01 cũ đã bỏ khỏi cảnh, chỉ còn một quầy). Model có sẵn một tách dính liền ở khay; `bar_counter.gd` (`_strip_cup`) cắt các tam giác của tách đó khi dựng, để chỉ còn ca đong và ly của người chơi dưới vòi.
+- `assets/kitchen/clipboard_with_pen_and_paper_low-poly.glb`: tờ công thức nằm trên bàn, bấm E để camera ghé sát và đọc (chữ vẽ bằng giao diện đè lên).
+- Tiếng máy pha và tiếng rót dùng lại `assets/audio/kitchen/boil_loop.ogg` và `assets/audio/water_leak.wav`, tiếng đặt đồ dùng `can_on_table.ogg`.
+- Chưa dùng: `assets/audio/kitchen/coffee_cup.glb`, `assets/audio/kitchen/italian_coffee_machine.glb` (24 MB, nên xóa nếu không cần), `assets/kitchen/coffee_food_cart.glb`, `assets/kitchen/coffee_shop_cup.glb`.
+- Còn đang dùng hình khối dựng bằng code (chờ model thật): ca đong, ly thủy tinh, muỗng, hũ đường, lon sữa đặc, bình nước, xô đá, chanh, thùng rác, khay. Ưu tiên cao nhất: ca đong.
+
 ## Hành lang đỏ
 
 - **Nhạc (CC0):** `assets/music/chase_wolfgang.ogg` ("Chase!" của Wolfgang_) và `dark_ambience_gabovitch.ogg` ("Dark Ambience Loop" của Iwan Gabovitch). Nguồn ở `assets/music/corridor_sources.json`.
@@ -254,6 +264,5 @@ Cảnh `scenes/dream_meadow.tscn`, dựng trong `scripts/meadow/dream_meadow.gd`
   - Hiệu ứng hình tự viết: trời bay (`dream_flight_sky.gdshader`), biển (`dream_sea.gdshader`), mảnh ký ức (`memory_shard.gdshader`), vệt tốc độ (`speed_lines.gdshader`), tia lửa bánh xe, bọt nước, sứa, đá trên biển, đèn trời, thiên thạch, hành tinh, cổng ánh sáng.
 - Đu quay chơi được (`ferris_wheel.gd`) và bầu trời sao trên đỉnh (`star_dome.gdshader`: sao, dải Ngân Hà, mặt trăng) đều tự dựng bằng code, không dùng asset ngoài.
 - Bóng đen ở khu vui chơi: dùng lại người MIT Rocketbox của khu phố (`assets/rocketbox/townsfolk/`, MIT), tô bằng `shadow_figure.gdshader`. Hộp thoại (`speech_bubble.gdshader`), dây cờ (`meadow_flag.gdshader`), đu dây xoay và pháo hoa đều tự dựng bằng code.
-- Trạm kính thiên văn, Sách hướng dẫn thiên văn & Chìa khóa phòng bí mật (`scripts/telescope/`): model `assets/models/telescope/telescope.glb`, `assets/models/telescope/books.glb` và `assets/models/telescope/key_with_tag.glb` do người dùng cung cấp, dùng chung cho điểm đặt cạnh giường/cây đầu màn `dream_meadow.tscn` và trên sân thượng Khu A `school_runtime.tscn`. Thị kính tròn (`assets/materials/telescope_lens.gdshader`) tự viết bằng shader.
 - Đã cân nhắc và loại: Jacaranda Tree (208 MB), các cụm cỏ Grass Medium (hơn 1 triệu đa giác mỗi cụm, không rải nổi cả cánh đồng), "Big T" trên Poly Pizza (hóa ra là một nhân vật, không phải lều xiếc), dây đèn Holiday Lights (tọa độ hỏng, đã xóa).
 

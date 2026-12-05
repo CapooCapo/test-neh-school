@@ -24,6 +24,9 @@ func run() -> void:
 			blocked += 1
 	check(blocked == 0, "no house sits on a road (%d)" % blocked)
 	for place in plan.places:
+		# Mười Gió's stall is a place of the maps with its own spot, not a plot of the layout.
+		if place.has("at"):
+			continue
 		check(not plan.place_lot(place.id).is_empty(), "place exists: " + place.id)
 	var player: CharacterBody3D = town.player
 	check(player.can_mount(), "scooter is within reach at the door")

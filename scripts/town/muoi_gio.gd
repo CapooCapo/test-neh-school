@@ -6,6 +6,8 @@ extends Node
 const Gear := preload("res://scripts/night_gear.gd")
 const PosedPerson := preload("res://scripts/town/posed_person.gd")
 const NAME := "Mười Gió"
+const ID := "muoigio"
+const MAP_LABEL := "Tạp Hóa Mười Gió"
 # The house across the alley from the narrow gap first chosen on Hẻm 8.
 const ROAD := "Hẻm 8"
 const ROAD_INDEX := 44
@@ -75,6 +77,22 @@ func setup(owner_story: Node) -> void:
 	spot = frame * Vector3(0, 0, TOUCH_DEPTH)
 	world.add_interaction(spot, _label(), talk)
 	touch = world.interactions.back()
+	_add_to_map()
+
+# His stall is a place on the maps once the player has been told of him (not before: he only deals with
+# people sent to him). The graph stop is made now, before the phone plans anything from the player.
+func _add_to_map() -> void:
+	var at: Vector2 = lot.front
+	world.plan.places.append({"id": ID, "label": MAP_LABEL, "hidden": not known(), "at": at, "on": at, "road": ROAD})
+	world.road_graph.place_nodes[ID] = world.road_graph.stop_near(at, ROAD)
+	_refresh_maps()
+
+func _refresh_maps() -> void:
+	for place in world.plan.places:
+		if String(place.id) == ID:
+			place.hidden = not known()
+	if world.phone != null and world.phone.maps != null:
+		world.phone.maps.refresh_places()
 
 # A low table with a coil of rope and a tool roll on it, crates of stock behind him.
 func _stall(frame: Transform3D, facing: float) -> void:
@@ -140,6 +158,7 @@ func learn(source: String) -> void:
 	story.gear.muoi_gio_known = true
 	story.pay(0)
 	touch.label = _label()
+	_refresh_maps()
 	pending_hint = INTRODUCED[source]
 	if not story.talking_now():
 		show_pending()
