@@ -21,6 +21,9 @@ const JOB_ID := "bar"
 const THREAD := "bar"
 const WAGE := 15
 const CUSTOMERS := 6
+# The café's regulars, and how far from its front its tables reach.
+const REGULARS := ["Female_Adult_11", "Male_Adult_02", "Female_Adult_05", "Male_Adult_06"]
+const CAFE_REACH := 5.0
 const DAY_END := 22 * 60
 const MIN_DAY_LEFT := 150
 const REPLY_DELAY := 3.0
@@ -131,6 +134,22 @@ func _dine_setup(lot: Dictionary) -> void:
 	var spot: Vector3 = best.frame.origin + Vector3(facing.x, 0.0, facing.y) * world.builder.CHAIR_OFFSET
 	counter.dining = {"seat": func(look: String) -> Node3D: return world.diners._seat(best, seat, look), "spot": spot}
 	_seat_entry.position = spot
+	_seat_regulars(lot, best, seat)
+
+# The café is never empty, shift or not: a pair over iced coffee at its other table, and one regular at the
+# dining table on a chair beside the one kept for the player's customers.
+func _seat_regulars(lot: Dictionary, dining: Dictionary, kept: int) -> void:
+	var looks := 0
+	world.diners._add_diner(dining, (kept + 1) % 4, "coffee", REGULARS[looks])
+	for table in world.builder.tables:
+		if table == dining or _has_game(table):
+			continue
+		if Vector2(table.frame.origin.x, table.frame.origin.z).distance_to(lot.front) > CAFE_REACH:
+			continue
+		_clear_diners(table)
+		for seat in [0, 2]:
+			looks += 1
+			world.diners._add_diner(table, seat, "coffee", REGULARS[looks % REGULARS.size()])
 
 func _has_game(table: Dictionary) -> bool:
 	for game in world.diners.games:

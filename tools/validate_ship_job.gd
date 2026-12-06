@@ -204,7 +204,7 @@ func run() -> void:
 			var at: Vector2 = front - lot.normal * off
 			town.player.global_position = Vector3(at.x, 0.2, at.y)
 			town._pick_interaction()
-			wins = wins and town.current.get("label", "") == "Giao kiện · " + id
+			wins = wins and town.current.get("label", "") == "Giao kiện · Người nhận ở " + id
 		check(wins, "at %s the parcel can be handed over from every side" % id)
 		town.interactions.erase(order.entry)
 
@@ -233,6 +233,25 @@ func run() -> void:
 	check(job.current == 2 and maps.destination == job.orders[2].node, "choosing a parcel on the phone sets the target")
 	job._update_guide()
 	check(job.objective().text.contains("Giao kiện"), "the goal line names the parcel")
+
+	print("\n-- the recipient and the delivery box")
+	check(job.orders.all(func(order): return is_instance_valid(order.recipient) and order.recipient.global_position.distance_to(order.position) < 1.2 and order.entry.position == order.recipient.global_position), "a recipient waits at every drop-off")
+	var drop: Dictionary = job.orders[0]
+	town.player.global_position = drop.position + Vector3(0.6, 0.2, 0.0)
+	town._pick_interaction()
+	check(town.current.get("label", "") == "Giao kiện · Người nhận ở " + drop.label, "E at the recipient is the delivery: %s" % town.current.get("label", ""))
+	town.interact()
+	check(job.delivery_open() and not drop.done and not town.player.enabled, "E opens the delivery box and nothing is handed over yet")
+	job.cancel_delivery()
+	check(not job.card_open() and not drop.done and town.player.enabled and is_instance_valid(drop.recipient), "Esc keeps the parcel for later")
+	town._pick_interaction()
+	town.interact()
+	var e_key := InputEventKey.new()
+	e_key.keycode = KEY_E
+	e_key.pressed = true
+	job._unhandled_input(e_key)
+	check(drop.done and not job.card_open() and town.player.enabled and drop.recipient == null, "E in the box hands the parcel over")
+	check(not town.interactions.has(drop.entry), "and the recipient has nothing more to do")
 	var best_order: Array = []
 	for stop in job.plan_best.order:
 		best_order.append(int(stop) - 1)

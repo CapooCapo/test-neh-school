@@ -59,6 +59,14 @@ func play(title: String) -> void:
 		animation.seek(randf() * animation.current_animation_length)
 		visual.position.y = standing_y - (SEAT_DROP if title == "sit" else 0.0)
 
+# Puts the seated clip's hips on a seat `seat_top` above this node's origin, centred over the origin, whatever
+# seat height the clip was made for (Rocketbox's clip has the hip joint about `hip_over` above the seat).
+func sit_on(seat_top: float, hip_over := 0.1) -> void:
+	animation.advance(0.0)
+	var pelvis := skeleton.find_bone(String(skeleton.get_bone_name(0)) + " Pelvis")
+	var hips: Vector3 = to_local(skeleton.global_transform * skeleton.get_bone_global_pose(pelvis).origin)
+	visual.position += Vector3(-hips.x, seat_top + hip_over - hips.y, -hips.z)
+
 # Riders hold one pose, so traffic costs no animation updates at all.
 func hold_handlebars() -> void:
 	animation.advance(0.01)

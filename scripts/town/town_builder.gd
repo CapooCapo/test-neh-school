@@ -11,7 +11,12 @@ const CHAIR_SCALE := 0.85
 const CHAIR_OFFSET := 0.7
 const SEAT_HEIGHT := 0.38
 const TABLE_TOP := 0.66
+# Where the tea stall's two tables stand in its frame: either side of the counter, under the roof.
+const STALL_TABLE_X := 1.85
+const STALL_TABLE_IN := 3.0
 const TABLE_SIZE := 0.76
+# The box a plastic chair blocks, seat and back together.
+const CHAIR_SOLID := Vector3(0.48, 0.9, 0.48)
 # The model is about 197 units long and its nose points +Z; the game's forward is -Z.
 const SCOOTER_FRAME := Transform3D(Basis(Vector3(-0.0094, 0, 0), Vector3(0, 0.0094, 0), Vector3(0, 0, -0.0094)), Vector3.ZERO)
 # The scooter model's bounding box (metres, nose towards -Z), for keeping parked ones out of walls.
@@ -202,7 +207,7 @@ func _road(road: Dictionary) -> void:
 				var low: float = plan.FIELD_LEVEL - 0.06
 				var ea: Vector2 = a + na * side * half
 				var eb: Vector2 = b + nb * side * half
-				batch.facing(Vector3.UP, "dirt", _flat(ea + na * side * 1.6, low), _flat(eb + nb * side * 1.6, low), _flat(eb, 0.0), _flat(ea, 0.0), Color(0.62, 0.60, 0.54))
+				batch.facing(Vector3.UP, "dirt", _flat(ea + na * side * plan.SHOULDER, low), _flat(eb + nb * side * plan.SHOULDER, low), _flat(eb, 0.0), _flat(ea, 0.0), Color(0.62, 0.60, 0.54))
 
 func _side(road: Dictionary, index: int) -> Vector2:
 	var tangent: Vector2 = road.tangents[index]
@@ -316,6 +321,8 @@ func _stall(lot: Dictionary, frame: Transform3D) -> void:
 	batch.box("steel", frame, Vector3(-0.4, 0.86, 1.7), Vector3(0.26, 0.34, 0.26))
 	_solid(frame, Vector3(0, 0.4, 1.7), Vector3(1.6, 0.8, 0.7))
 	batch.box("paint", frame, Vector3(0, 2.0, -0.28), Vector3(3.2, 0.42, 0.05), Color(0.92, 0.88, 0.76))
+	if lot.place.id == "stall":
+		_stall_seats(lot, frame)
 	var label := Label3D.new()
 	label.font = ThemeDB.fallback_font
 	label.text = lot.place.label.to_upper()
@@ -326,6 +333,17 @@ func _stall(lot: Dictionary, frame: Transform3D) -> void:
 	label.double_sided = false
 	label.transform = Transform3D(frame.basis * Basis(Vector3.UP, PI), frame * Vector3(0, 2.0, -0.32))
 	signs_root.add_child(label)
+
+# Bác Lực's tea stall has a table and four chairs under the roof on each side of the counter; town_diners
+# fills them now and then (tea drinkers, a game of chess). They are marked "stall" so the random fill
+# leaves them alone.
+func _stall_seats(lot: Dictionary, frame: Transform3D) -> void:
+	var along := Vector2(frame.basis.x.x, frame.basis.x.z)
+	for side in [-1.0, 1.0]:
+		var at: Vector3 = frame * Vector3(side * STALL_TABLE_X, 0.0, STALL_TABLE_IN)
+		var spot := Vector2(at.x, at.z)
+		_sidewalk_seats(spot, along, plan.ground(spot))
+		tables.back().stall = true
 
 func _market(lot: Dictionary, frame: Transform3D) -> void:
 	var place: Dictionary = lot.place
@@ -546,6 +564,10 @@ func _sidewalk_seats(spot: Vector2, along: Vector2, y: float, inside := false) -
 	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		batch.box("paint", frame, Vector3(corner.x, 0, corner.y) * (TABLE_SIZE * 0.5 - 0.05) + Vector3.UP * leg * 0.5, Vector3(0.05, leg, 0.05), colour)
 	tables.append({"frame": frame, "along": along, "inside": inside})
+	# Solid, so the player walks round the table and its chairs instead of through them.
+	_solid(frame, Vector3(0, TABLE_TOP * 0.5, 0), Vector3(TABLE_SIZE, TABLE_TOP, TABLE_SIZE))
+	for out in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		_solid(frame, out * CHAIR_OFFSET + Vector3.UP * CHAIR_SOLID.y * 0.5, CHAIR_SOLID)
 
 func _bake_scatter() -> void:
 	var folder := Node3D.new()

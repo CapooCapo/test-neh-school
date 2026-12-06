@@ -1,7 +1,7 @@
 extends Node
 # People at the street's plastic tables: a bowl of noodles inside the food stalls, an iced tea on
-# the pavement, now and then two old men over a game of chess. Seats come from the builder's list
-# of table sets; the arms are posed by seat_pose.gd on top of Rocketbox's seated clip.
+# the pavement, and at Bác Lực's tea stall two old men always over a game of chess. Seats come from the
+# builder's list of table sets; the arms are posed by seat_pose.gd on top of Rocketbox's seated clip.
 const Person := preload("res://scripts/town/town_person.gd")
 const SeatPose := preload("res://scripts/town/seat_pose.gd")
 const ChessTable := preload("res://scripts/chess/chess_table.gd")
@@ -10,8 +10,13 @@ const ChessRules := preload("res://scripts/chess/chess_rules.gd")
 const LOOKS := ["Female_Adult_05", "Female_Adult_11", "Male_Adult_02", "Male_Adult_06", "Female_Adult_05", "Male_Adult_06", "Male_Child_01", "Female_Child_01"]
 const PLAYERS := ["Male_Adult_02", "Male_Adult_06"]
 const MAX_TABLES := 26
-const MAX_CHESS := 4
 const AWAKE_RANGE := 45.0
+# Bác Lực's tea stall: the chess players keep their table all day; who sits at the other one changes every
+# STALL_TURN game minutes, but only while the player is at least STALL_HIDE metres away, so nobody appears
+# or vanishes in front of them.
+const STALL_TURN := 40
+const STALL_HIDE := 22.0
+const STALL_EMPTY := 0.35
 # The seated clip has the hip joint about this far above the seat.
 const HIP_OVER_SEAT := 0.1
 # How far forward of the chair's centre the hips sit, onto the front of the seat.
@@ -22,8 +27,12 @@ var rng := RandomNumberGenerator.new()
 var tables: Array = []
 var diners: Array = []
 var games: Array = []
+var stall_tables: Array = []   # the tea stall's tables that change hands (all but the chess one)
+var stall_chess := {}          # the tea stall's chess table
+var stall_turn := -1          # the game-minute block the stall's tables were last dealt for
 var bowl_mesh: Mesh
 var glass_mesh: Mesh
+var coffee_mesh: Mesh
 var stick_mesh: Mesh
 
 func setup(town: Node3D) -> void:
@@ -31,18 +40,68 @@ func setup(town: Node3D) -> void:
 	builder = town.builder
 	rng.seed = 5150
 	_make_props()
-	var candidates: Array = builder.tables.duplicate()
+	stall_tables = builder.tables.filter(func(table): return table.get("stall", false))
+	if not stall_tables.is_empty():
+		stall_chess = stall_tables.pop_front()
+		_chess(stall_chess)
+	var candidates: Array = builder.tables.filter(func(table): return not table.get("stall", false))
 	# Shuffled by hand so the choice follows this seed rather than the global one.
 	for i in range(candidates.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var swapped: Dictionary = candidates[i]
 		candidates[i] = candidates[j]
 		candidates[j] = swapped
-	# Half the tables taken are in food stalls, half out on the pavement, where the chess is.
+	# Half the tables taken are in food stalls, half out on the pavement.
 	var inside := candidates.filter(func(table): return table.inside)
 	var outside := candidates.filter(func(table): return not table.inside)
 	for table in inside.slice(0, MAX_TABLES / 2) + outside.slice(0, MAX_TABLES - MAX_TABLES / 2):
 		_fill(table)
+	_deal_stall(true)
+
+# The tea stall's other customers come and go: each free table is empty or has one or two people over
+# iced tea.
+func _deal_stall(force := false) -> void:
+	if stall_tables.is_empty():
+		return
+	var block := int(world.minutes) / STALL_TURN
+	if block == stall_turn:
+		return
+	if not force and world.player != null:
+		var near := false
+		for table in stall_tables:
+			if world.player.global_position.distance_to(table.frame.origin) < STALL_HIDE:
+				near = true
+		if near:
+			return
+	stall_turn = block
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 4421 + block * 97
+	for table in stall_tables:
+		clear_table(table)
+		if luck.randf() < STALL_EMPTY:
+			continue
+		else:
+			var seats := [0, 1, 2, 3]
+			for n in range(luck.randi_range(1, 2)):
+				var seat: int = seats.pop_at(luck.randi() % seats.size())
+				_add_diner(table, seat, "drink", LOOKS[luck.randi() % 6])
+
+# Everyone at this table goes, with their glasses, bowls and chess board.
+func clear_table(table: Dictionary) -> void:
+	for game in games.duplicate():
+		if game.players[0].get("table") == table:
+			game.board.queue_free()
+			games.erase(game)
+	for diner in diners.duplicate():
+		if diner.get("table") == table:
+			for prop in diner.props:
+				if is_instance_valid(prop):
+					prop.queue_free()
+			diner.body.queue_free()
+			diners.erase(diner)
+
+func at_table(table: Dictionary) -> Array:
+	return diners.filter(func(diner): return diner.get("table") == table)
 
 func _make_props() -> void:
 	var bowl := CylinderMesh.new()
@@ -60,6 +119,12 @@ func _make_props() -> void:
 	tea.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.material = tea
 	glass_mesh = glass
+	# Iced milk coffee, for the café's customers.
+	var coffee := glass.duplicate() as CylinderMesh
+	var milk_coffee := _paint(Color(0.42, 0.25, 0.13, 0.85), 0.1)
+	milk_coffee.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	coffee.material = milk_coffee
+	coffee_mesh = coffee
 	var stick := BoxMesh.new()
 	stick.size = Vector3(0.007, 0.007, 0.23)
 	stick.material = _paint(Color(0.55, 0.38, 0.20), 0.7)
@@ -80,9 +145,6 @@ func _prop(mesh: Mesh) -> MeshInstance3D:
 
 # Seats the people of one table: eaters inside a food stall, tea drinkers or chess outside.
 func _fill(table: Dictionary) -> void:
-	if not table.inside and games.size() < MAX_CHESS and rng.randf() < 0.4:
-		_chess(table)
-		return
 	var seats := [0, 1, 2, 3]
 	for n in range(rng.randi_range(1, 3)):
 		var seat: int = seats.pop_at(rng.randi() % seats.size())
@@ -102,27 +164,23 @@ func _seat(table: Dictionary, seat: int, look: String) -> Node3D:
 	var origin: Vector3 = table.frame.origin
 	body.global_transform = Transform3D(facing, origin + Vector3(out.x, 0, out.y) * (builder.CHAIR_OFFSET - PERCH))
 	# Lifts the clip's hips onto this chair's seat, whatever seat height the clip was made for.
-	body.animation.advance(0.0)
-	var skeleton: Skeleton3D = body.skeleton
-	var pelvis := skeleton.find_bone(String(skeleton.get_bone_name(0)) + " Pelvis")
-	var hips: Vector3 = body.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(pelvis).origin)
-	body.visual.position += Vector3(-hips.x, builder.SEAT_HEIGHT + HIP_OVER_SEAT - hips.y, -hips.z)
+	body.sit_on(builder.SEAT_HEIGHT, HIP_OVER_SEAT)
 	return body
 
 func _add_diner(table: Dictionary, seat: int, kind: String, look: String) -> Dictionary:
 	var body := _seat(table, seat, look)
 	var pose: SkeletonModifier3D = SeatPose.new()
 	pose.attach(body)
-	var diner := {"body": body, "pose": pose, "kind": kind, "clock": rng.randf() * 4.0, "length": rng.randf_range(3.5, 6.0), "props": [], "rest_left": rng.randf() < 0.5}
+	var diner := {"table": table, "body": body, "pose": pose, "kind": kind, "clock": rng.randf() * 4.0, "length": rng.randf_range(3.5, 6.0), "props": [], "rest_left": rng.randf() < 0.5}
 	# The spread of the table in this person's space: its near edge and its top.
 	diner.top = builder.TABLE_TOP
 	diner.edge = builder.CHAIR_OFFSET - PERCH - builder.TABLE_SIZE * 0.5
 	match kind:
 		"eat":
 			diner.props = [_prop(bowl_mesh), _prop(stick_mesh), _prop(stick_mesh)]
-		"drink":
+		"drink", "coffee":
 			diner.length = rng.randf_range(5.0, 9.0)
-			diner.props = [_prop(glass_mesh)]
+			diner.props = [_prop(coffee_mesh if kind == "coffee" else glass_mesh)]
 	diners.append(diner)
 	return diner
 
@@ -131,7 +189,8 @@ func _chess(table: Dictionary) -> void:
 	var board: Node3D = ChessTable.new()
 	world.add_child(board)
 	var frame: Transform3D = table.frame
-	board.global_transform = Transform3D(frame.basis, frame.origin + Vector3.UP * builder.TABLE_TOP)
+	# A quarter turn from the table, so each player (seats 1 and 3) has their own two ranks in front of them.
+	board.global_transform = Transform3D(frame.basis * Basis(Vector3.UP, PI * 0.5), frame.origin + Vector3.UP * builder.TABLE_TOP)
 	var rules: RefCounted = ChessRules.new()
 	board.lay(rules.board)
 	var game := {"board": board, "rules": rules, "players": [], "stage": "think", "clock": 0.0, "wait": rng.randf_range(2.0, 6.0), "move": 0, "plies": 0}
@@ -143,13 +202,12 @@ func _chess(table: Dictionary) -> void:
 	var king: Vector3 = board.to_global(board.spot(rules.king_square(1)))
 	if game.players[1].body.global_position.distance_to(king) < game.players[0].body.global_position.distance_to(king):
 		game.players.reverse()
-	if rng.randf() < 0.5:
-		_add_diner(table, 0 if rng.randf() < 0.5 else 2, "drink", LOOKS[rng.randi() % 6])
 	games.append(game)
 
 func _process(delta: float) -> void:
 	if world.player == null:
 		return
+	_deal_stall()
 	var here: Vector3 = world.player.global_position
 	for diner in diners:
 		var body: Node3D = diner.body
@@ -166,7 +224,7 @@ func _process(delta: float) -> void:
 		match diner.kind:
 			"eat":
 				_eat(diner)
-			"drink":
+			"drink", "coffee":
 				_drink(diner)
 	for game in games:
 		if game.board.visible != game.players[0].body.visible:
