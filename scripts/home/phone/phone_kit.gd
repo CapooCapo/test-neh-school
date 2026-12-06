@@ -90,7 +90,7 @@ class Icon extends Control:
 		var background := {"fake": Color(0.23, 0.35, 0.85), "tili": Color(0.16, 0.62, 0.92), "phone": Color(0.20, 0.78, 0.35),
 			"camera": Color(0.62, 0.64, 0.67), "photos": Color.WHITE, "clock": Color(0.05, 0.05, 0.06), "weather": Color(0.27, 0.56, 0.95),
 			"maps": Color(0.93, 0.91, 0.84), "notes": Color.WHITE, "music": Color(0.98, 0.25, 0.38), "settings": Color(0.56, 0.57, 0.61),
-			"calendar": Color.WHITE}
+			"calendar": Color.WHITE, "culi": Color(0.96, 0.50, 0.10)}
 		draw_style_box(_square(background.get(kind, Color.GRAY), int(s * 0.225)), Rect2(Vector2.ZERO, size))
 		var font := ThemeDB.fallback_font
 		match kind:
@@ -142,6 +142,12 @@ class Icon extends Control:
 					draw_line(c + way * s * 0.2, c + way * s * 0.36, Color(0.27, 0.28, 0.31), s * 0.1)
 				draw_circle(c, s * 0.26, Color(0.27, 0.28, 0.31))
 				draw_circle(c, s * 0.12, background.settings)
+			"culi":
+				# A briefcase: Culi24h's own mark.
+				draw_style_box(_square(Color.WHITE, int(s * 0.07)), Rect2(s * 0.2, s * 0.36, s * 0.6, s * 0.4))
+				draw_arc(Vector2(s * 0.5, s * 0.36), s * 0.11, deg_to_rad(180), deg_to_rad(360), 12, Color.WHITE, s * 0.05, true)
+				draw_rect(Rect2(s * 0.2, s * 0.53, s * 0.6, s * 0.035), background.culi)
+				draw_rect(Rect2(s * 0.45, s * 0.5, s * 0.1, s * 0.09), background.culi)
 			"calendar":
 				draw_string(font, Vector2(0, s * 0.3), "THỨ SÁU", HORIZONTAL_ALIGNMENT_CENTER, s, int(s * 0.15), Color(0.95, 0.25, 0.2))
 				draw_string(_heavy(), Vector2(0, s * 0.8), "14", HORIZONTAL_ALIGNMENT_CENTER, s, int(s * 0.48), Color(0.1, 0.1, 0.1))

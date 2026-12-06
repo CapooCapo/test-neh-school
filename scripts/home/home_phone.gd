@@ -17,7 +17,7 @@ const SCREEN_RADIUS := 54
 const WALL_TOP := Color(0.09, 0.11, 0.26)
 const WALL_BOTTOM := Color(0.38, 0.17, 0.36)
 const GRID_APPS := [["calendar", "Lịch"], ["photos", "Ảnh"], ["camera", "Camera"], ["clock", "Đồng hồ"],
-	["weather", "Thời tiết"], ["maps", "Bản đồ"], ["notes", "Ghi chú"], ["settings", "Cài đặt"]]
+	["culi", "Culi24h"], ["maps", "Bản đồ"], ["notes", "Ghi chú"], ["settings", "Cài đặt"]]
 const DOCK_APPS := ["phone", "tili", "fake", "music"]
 const ICON := 62
 const NOTICE_SECONDS := 6.0
@@ -50,6 +50,10 @@ var padlock: Padlock
 var screen_off: ColorRect
 var fake: Control
 var tili: Control
+# Apps that only some scenes install, by icon kind (the town's "maps" and "phone"); empty at home.
+var extras := {}
+var maps: Control:
+	get: return extras.get("maps")
 var status_bar: Control
 var clock_label: Label
 var home_bar: Button
@@ -423,7 +427,7 @@ func _app_slot(kind: String, title: String) -> Control:
 	return slot
 
 func _tap_app(kind: String, icon: Control) -> void:
-	if kind == "fake" or kind == "tili":
+	if kind == "fake" or kind == "tili" or extras.has(kind):
 		open_app(kind)
 		return
 	# Set dressing: a small shake says "not now" without leaving the home screen.
@@ -447,6 +451,8 @@ func _refresh_badges() -> void:
 # --- Apps -------------------------------------------------------------------------------------
 
 func _page(app_name: String) -> Control:
+	if extras.has(app_name):
+		return extras[app_name]
 	return fake if app_name == "fake" else (tili if app_name == "tili" else home_page)
 
 # Where an app's icon sits on the screen, for it to open out of and close back into.
@@ -456,7 +462,21 @@ func _icon_centre(kind: String) -> Vector2:
 		return SCREEN * 0.5
 	return display.get_global_transform_with_canvas().affine_inverse() * icon.get_global_transform_with_canvas() * (icon.size * 0.5)
 
+# An app a scene brings along: it sits just above Tili and below the lock screen and overlays.
+func install_app(kind: String, page: Control) -> void:
+	extras[kind] = page
+	display.add_child(page)
+	display.move_child(page, tili.get_index() + 1)
+	page.hide()
+
+func install_maps(page: Control) -> void:
+	install_app("maps", page)
+
+func page_wants_light(app_name: String) -> bool:
+	return extras.has(app_name) and extras[app_name].get("status_light") == true
+
 func go_home() -> void:
+	var left_app := app
 	var leaving: Control = _page(app) if app != "home" else null
 	app = "home"
 	home_page.show()
@@ -465,9 +485,11 @@ func go_home() -> void:
 	if leaving == null or not leaving.visible or not is_open():
 		fake.hide()
 		tili.hide()
+		for page in extras.values():
+			page.hide()
 		return
 	# The app shrinks back into its icon while the home screen comes forward.
-	var kind := "fake" if leaving == fake else "tili"
+	var kind := left_app
 	leaving.pivot_offset = _icon_centre(kind)
 	home_page.pivot_offset = SCREEN * 0.5
 	home_page.scale = Vector2.ONE * 0.94
@@ -486,7 +508,10 @@ func open_app(app_name: String) -> void:
 	var page: Control = _page(app_name)
 	fake.visible = app_name == "fake"
 	tili.visible = app_name == "tili"
-	_set_tint(false)
+	for kind in extras:
+		extras[kind].visible = kind == app_name
+	# A page may ask for light status-bar icons (a dark screen), as the home screen does.
+	_set_tint(page_wants_light(app_name))
 	if app_name == "fake":
 		fake_new = 0
 	# The app grows out of its icon, as on a phone.

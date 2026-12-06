@@ -53,6 +53,10 @@ Chi tiết từng đêm ở [docs/PROGRESSION.md](docs/PROGRESSION.md), khu ph�
 
 Trong nhà: **Tab** nâng điện thoại lên, **E** tương tác, **Esc/Tab** hoặc bấm ra ngoài để cất điện thoại.
 
+Khu phố ban ngày: **Tab** mở điện thoại (Bản đồ, Điện thoại, Tili), **M** bản đồ giấy, **T** đổi tuyến nhiệm vụ mà la bàn bám theo (cốt truyện hoặc giao hàng Ship Siêu Siêu Tốc) khi có hai tuyến cùng lúc.
+
+Việc làm thêm ban ngày (ứng tuyển trên Culi24h): **giao hàng** Ship Siêu Siêu Tốc và **pha chế** ở Cà Phê Bến Sông. Pha chế: Ngày 1 là ngày quán đăng tuyển, ứng tuyển, phỏng vấn xong thì cứ tới quầy là vào ca. Từ Ngày 2 chỉ đi làm khi chủ quán Bơ Tồ nhắn Tili gọi: ngày đông khách gọi 2 lần (10:00, 16:00, 8 khách), ngày thường 1 lần (15:00, 6 khách), ngày vắng không gọi. Nhận lời thì phải tới quán trong 60 phút, bấm E ở bàn thép cạnh quán để vào ca; người chơi vẫn đi lại tự do, khi có khách thì tới bàn bấm E để vào quầy (camera cố định trên bàn, chuột là bàn tay), **Q** để ra (bấm để cầm đồ, giữ chuột trên máy hoặc lon sữa để rót, đồ rót tính theo giây). Khách mang đi đứng ở quầy; khách ngồi bàn thì bấm Q ra tới chỗ khách bấm E lấy order, vào quầy pha; khuấy xong (hoặc bấm Q) là tự rời quầy với ly trên tay, tới bàn bấm E để giao. Muốn nghỉ giữa ca thì nói với Bơ Tồ. Mỗi ly chấm trên 10 điểm, lương tính theo giờ, tiền boa 3$ mỗi ly chỉ khi cả ca đều 10 điểm. Công thức ở tờ giấy trên bàn (E để đọc), thực đơn ở bảng cạnh bàn.
+
 ## Bản đồ trường
 
 Khu A là khối chữ U ba tầng quanh sân trong có đài phun, khu B ở phía Bắc nối với khu A bằng hành lang kín trên cả ba tầng; có nhà kho ở sân dịch vụ và sân thượng khu A. Mỗi tầng là hai vòng kín, bốn cầu thang. Sửa kiến trúc bằng `tools/build_map.gd` rồi `tools/bake_night_navigation.gd`; F5 chạy bản tối ưu `scenes/school_runtime.tscn` sinh từ `scenes/school.tscn` ([hiệu năng](docs/PERFORMANCE.md)).
@@ -80,6 +84,8 @@ godot --headless --path . --fixed-fps 60 --script tools/validate_progression.gd
 godot --headless --path . --fixed-fps 60 --script tools/validate_tunnel.gd
 godot --headless --path . --script tools/validate_night_one.gd
 godot --headless --path . --script tools/validate_hunter.gd
+godot --headless --path . --script tools/validate_bar_logic.gd
+godot --headless --path . --fixed-fps 60 --script tools/validate_bartender.gd
 godot --headless --path . --script tools/validate_home.gd
 godot --path . --script tools/validate_phone.gd --resolution 1600x900
 node hub/test/webs.js

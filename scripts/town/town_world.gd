@@ -2,6 +2,7 @@ extends Node3D
 # Day time: the neighbourhood around Peter's home, ridden between nights at the school.
 const Plan := preload("res://scripts/town/town_plan.gd")
 const Builder := preload("res://scripts/town/town_builder.gd")
+const RoadGraph := preload("res://scripts/town/road_graph.gd")
 const INTERACT_ON_FOOT := 2.8
 const INTERACT_ON_BIKE := 6.0
 const DAY_START := 7 * 60
@@ -9,6 +10,7 @@ const DAY_END := 22 * 60
 # The clock barely moves on its own: a day is spent on what the player chooses to do.
 const REAL_SECONDS_PER_MINUTE := 30.0
 var plan: RefCounted
+var road_graph: RefCounted
 var builder: RefCounted
 var sky: Node3D
 var player: CharacterBody3D
@@ -16,6 +18,15 @@ var traffic: Node3D
 var hud: Control
 var story: Node
 var interactions: Array = []
+var diners: Node                # people at the street's tables (town_diners.gd)
+# The quest line the compass, the goal line, the paper map and the road ribbon follow: "story", "job"
+# (the courier work) or "nav" (a place picked on the phone's map).
+var tracked := "story"
+var nav := {}                 # {node, label, position} of the place being guided to
+var guide: Node
+var bar: Node                 # the bartender job (bartender_job.gd)
+var _seen_lines := {}
+var _route_clock := 0.0
 var current: Dictionary = {}
 var last_street := -1
 var street_audio: AudioStreamPlayer
@@ -24,11 +35,14 @@ var minutes := DAY_START
 var life: Node
 var idle_clock := 0.0
 var click_sound: AudioStreamPlayer
+var phone: Control
+var job: Node
 
 func _ready() -> void:
 	sky = preload("res://scripts/town/town_sky.gd").new()
 	add_child(sky)
 	plan = Plan.new($Layout.definitions())
+	road_graph = RoadGraph.new(plan)
 	builder = Builder.new()
 	# Mười Gió's porch must be known before the street is built, so its gate is left out.
 	preload("res://scripts/town/muoi_gio.gd").reserve(plan)
@@ -38,6 +52,20 @@ func _ready() -> void:
 	hud = preload("res://scripts/town/town_hud.gd").new()
 	layer.add_child(hud)
 	hud.setup(self)
+	# The same phone as at home: Tab lifts it, and the navigation app lives on it.
+	phone = preload("res://scripts/home/home_phone.gd").new()
+	layer.add_child(phone)
+	phone.date_text = "Thứ Bảy, 15 tháng 11"
+	phone.dismiss_requested.connect(toggle_phone)
+	var maps: Control = preload("res://scripts/home/phone/phone_maps.gd").new()
+	phone.install_maps(maps)
+	maps.build(self)
+	var call: Control = preload("res://scripts/home/phone/phone_call.gd").new()
+	phone.install_app("phone", call)
+	call.build()
+	var culi: Control = preload("res://scripts/home/phone/phone_jobs.gd").new()
+	phone.install_app("culi", culi)
+	culi.build()
 	_spawn_player()
 	traffic = preload("res://scripts/town/town_traffic.gd").new()
 	add_child(traffic)
@@ -45,13 +73,27 @@ func _ready() -> void:
 	life = preload("res://scripts/town/town_life.gd").new()
 	add_child(life)
 	life.setup(self)
-	var diners: Node = preload("res://scripts/town/town_diners.gd").new()
+	traffic.life = life
+	diners = preload("res://scripts/town/town_diners.gd").new()
 	diners.name = "Diners"
 	add_child(diners)
 	diners.setup(self)
+	guide = preload("res://scripts/town/route_guide.gd").new()
+	guide.name = "RouteGuide"
+	add_child(guide)
+	guide.setup(self)
 	story = preload("res://scripts/town/town_story.gd").new()
 	add_child(story)
 	story.setup(self)
+	job = preload("res://scripts/town/ship_job.gd").new()
+	add_child(job)
+	job.setup(self)
+	bar = preload("res://scripts/town/bartender_job.gd").new()
+	add_child(bar)
+	bar.setup(self)
+	phone.maps.order_chosen.connect(job.select)
+	phone.maps.destination_picked.connect(set_nav)
+	phone.maps.guidance_stopped.connect(clear_nav)
 	click_sound = AudioStreamPlayer.new()
 	click_sound.stream = load("res://assets/audio/door_bang.wav")
 	click_sound.volume_db = -26
@@ -110,8 +152,10 @@ func _spawn_player() -> void:
 	rider.hold_handlebars()
 	player.rider = rider
 
-func add_interaction(at: Vector3, label: String, action: Callable) -> void:
-	interactions.append({"position": at, "label": label, "action": action})
+# An entry with `priority` is chosen over every other one in reach, however close those are: a parcel
+# drop-off must not lose to the person or the notice board standing beside it.
+func add_interaction(at: Vector3, label: String, action: Callable, priority := false) -> void:
+	interactions.append({"position": at, "label": label, "action": action, "priority": priority})
 
 func interact() -> void:
 	if not current.is_empty() and story != null and not story.talking_now():
@@ -134,11 +178,15 @@ func _opening() -> void:
 	await tween.finished
 	hud.banner.text = ""
 	hud.banner.modulate.a = 1.0
-	hud.hint_once("Tới cổng trường bất cứ lúc nào để bắt đầu đêm.")
+	hud.hint_once("Tới cổng trường bất cứ lúc nào để bắt đầu đêm · Tab: điện thoại")
 
 # The gate is the only way into the night, whenever the player feels ready.
 func enter_night() -> void:
 	ending = true
+	job.abort()
+	bar.abort()
+	clear_nav()
+	phone.lower()
 	player.enabled = false
 	hud.banner.modulate.a = 0.0
 	hud.banner.text = "ĐÊM 1\n22:30"
@@ -165,6 +213,18 @@ func spend(amount: int) -> void:
 	if minutes >= DAY_END and not ending and not story.talking_now():
 		enter_night()
 
+# Tab: take the phone out or put it away. Nobody reads a phone at full throttle.
+func toggle_phone() -> void:
+	if ending or story.talking_now():
+		return
+	if not phone.is_open() and player.riding() and absf(player.speed) > 1.0:
+		hud.show_hint("Dừng xe lại rồi hãy xem điện thoại.", 3.0)
+		return
+	phone.toggle()
+	var open: bool = phone.is_open()
+	player.enabled = not open
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+
 func street_click() -> void:
 	click_sound.play()
 
@@ -176,32 +236,120 @@ func hub_state() -> Dictionary:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
-		if event is InputEventMouseButton and event.pressed and not ending and not story.talking_now():
+		if event is InputEventMouseButton and event.pressed and not ending and not story.talking_now() and not phone.is_open() and not bar.at_table():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	match event.keycode:
 		KEY_M:
 			if not ending and not story.talking_now():
 				hud.map_open = not hud.map_open
+		KEY_TAB:
+			toggle_phone()
+		KEY_T:
+			if not ending and not story.talking_now() and not phone.is_open():
+				cycle_quest()
 		KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			if phone.is_open():
+				toggle_phone()
+			else:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _process(delta: float) -> void:
 	if story == null or player == null or ending:
 		return
 	if player.enabled and player.velocity.length() > 0.1:
 		idle_clock += delta
-		if idle_clock >= REAL_SECONDS_PER_MINUTE:
+		if idle_clock >= job.seconds_per_minute():
 			idle_clock = 0.0
 			spend(1)
-	var goal: Dictionary = story.objective()
-	hud.goal.text = goal.text
+	var lines := quest_lines()
+	var at := 0
+	for i in range(lines.size()):
+		if lines[i].id == tracked:
+			at = i
+	var line: Dictionary = lines[at]
+	var goal: Dictionary = line.goal
+	hud.goal.text = goal.text if lines.size() < 2 else "%s · T: đổi sang %s\n%s" % [line.title, lines[(at + 1) % lines.size()].title, goal.text]
+	_tick_route(delta)
+	phone.clock_label.text = clock_text()
 	hud.clock.text = "%s · %s · %d$" % [sky.PHASES[sky.phase].title, clock_text(), story.gear.money]
 	hud.targets = [{"position": goal.position, "label": "", "color": Color(1.0, 0.82, 0.24), "distance": true}]
 	if not player.riding() and player.global_position.distance_to(player.bike.global_position) > 12.0:
 		hud.targets.append({"position": player.bike.global_position, "label": "Xe", "color": Color(0.70, 0.86, 1.0), "low": true})
 	_pick_interaction()
 	_street_name()
+
+# Every quest line the player has going: the story always, the courier job once it has a goal (an
+# appointment, an accepted offer or a shift), and a place picked on the phone's map. A line that appears
+# is followed at once; T moves on to the next, and a line that ends hands back to the story.
+func quest_lines() -> Array:
+	var lines: Array = [{"id": "story", "title": "Cốt truyện", "goal": story.objective()}]
+	if job.wants_goal():
+		lines.append({"id": "job", "title": "Giao hàng", "goal": job.objective()})
+	if bar.wants_goal():
+		lines.append({"id": "bar", "title": "Pha chế", "goal": bar.objective()})
+	if not nav.is_empty():
+		lines.append({"id": "nav", "title": "Dẫn đường", "goal": {"text": "Tới %s\n%s" % [nav.label, guide.text], "position": nav.position}})
+	var present := {}
+	for line in lines:
+		present[line.id] = true
+		if line.id != "story" and not _seen_lines.has(line.id):
+			tracked = line.id
+	_seen_lines = present
+	if not present.has(tracked):
+		tracked = "story"
+	return lines
+
+func cycle_quest() -> void:
+	var lines := quest_lines()
+	if lines.size() < 2:
+		return
+	var at := 0
+	for i in range(lines.size()):
+		if lines[i].id == tracked:
+			at = i
+	var next: Dictionary = lines[(at + 1) % lines.size()]
+	tracked = next.id
+	hud.show_hint("Đang theo: %s" % next.title, 3.0)
+
+# Guide the player to a place chosen on the phone's map.
+func set_nav(node: int, label: String) -> void:
+	var at: Vector2 = road_graph.positions[node]
+	nav = {"node": node, "label": label, "position": Vector3(at.x, plan.ground(at), at.y)}
+	_route_clock = 0.0
+	phone.maps.set_guiding(true)
+	quest_lines()
+	hud.show_hint("Dẫn đường tới %s · T đổi tuyến" % label, 5.0)
+
+func clear_nav() -> void:
+	if nav.is_empty():
+		return
+	nav = {}
+	phone.maps.set_guiding(false)
+	quest_lines()
+	if tracked != "job":
+		guide.clear()
+
+# Keeps the ribbon and the text of the followed line fresh; the courier job tends its own.
+func _tick_route(delta: float) -> void:
+	_route_clock -= delta
+	if _route_clock > 0.0:
+		return
+	_route_clock = 0.4
+	if tracked == "nav" and not nav.is_empty():
+		guide.follow(nav.node)
+		if guide.arrived:
+			var label: String = nav.label
+			clear_nav()
+			hud.show_hint("Đã tới %s" % label, 4.0)
+	elif tracked == "bar":
+		guide.follow(road_graph.place_node("cafe"))
+	elif tracked == "story":
+		guide.clear()
+
+func tracks_job() -> bool:
+	quest_lines()
+	return tracked == "job"
 
 func _pick_interaction() -> void:
 	var reach: float = INTERACT_ON_BIKE if player.riding() else INTERACT_ON_FOOT
@@ -210,7 +358,8 @@ func _pick_interaction() -> void:
 	if player.enabled:
 		for entry in interactions:
 			var distance: float = Vector2(entry.position.x - player.global_position.x, entry.position.z - player.global_position.z).length()
-			if distance < best:
+			var outranks: bool = entry.get("priority", false) and not current.get("priority", false)
+			if distance < reach and (outranks or (distance < best and entry.get("priority", false) == current.get("priority", false))):
 				best = distance
 				current = entry
 	var text := ""
