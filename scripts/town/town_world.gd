@@ -152,8 +152,8 @@ func _spawn_player() -> void:
 	rider.hold_handlebars()
 	player.rider = rider
 
-# An entry with `priority` is chosen over every other one in reach, however close those are: a parcel
-# drop-off must not lose to the person or the notice board standing beside it.
+# An entry with `priority` is chosen over every other one in reach, however close those are; one marked
+# `urgent` (a parcel's recipient) wins even over those, so it never loses to the shop's owner beside it.
 func add_interaction(at: Vector3, label: String, action: Callable, priority := false) -> void:
 	interactions.append({"position": at, "label": label, "action": action, "priority": priority})
 
@@ -351,6 +351,11 @@ func tracks_job() -> bool:
 	quest_lines()
 	return tracked == "job"
 
+func _rank(entry: Dictionary) -> int:
+	if entry.is_empty():
+		return -1
+	return 2 if entry.get("urgent", false) else (1 if entry.get("priority", false) else 0)
+
 func _pick_interaction() -> void:
 	var reach: float = INTERACT_ON_BIKE if player.riding() else INTERACT_ON_FOOT
 	var best := reach
@@ -358,8 +363,8 @@ func _pick_interaction() -> void:
 	if player.enabled:
 		for entry in interactions:
 			var distance: float = Vector2(entry.position.x - player.global_position.x, entry.position.z - player.global_position.z).length()
-			var outranks: bool = entry.get("priority", false) and not current.get("priority", false)
-			if distance < reach and (outranks or (distance < best and entry.get("priority", false) == current.get("priority", false))):
+			var outranks: bool = _rank(entry) > _rank(current)
+			if distance < reach and (outranks or (distance < best and _rank(entry) == _rank(current))):
 				best = distance
 				current = entry
 	var text := ""

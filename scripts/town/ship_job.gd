@@ -31,13 +31,16 @@ const SHIFT_SECONDS_PER_MINUTE := 1.0
 const DAY_END := 22 * 60
 const MIN_DAY_LEFT := 150
 const POOL := ["post", "pho", "cafe", "stall", "market", "chess", "shop"]
+# Who waits for a parcel at the door: anonymous townsfolk, one per drop-off.
+const RECIPIENT_ASIDE := 0.9
+const RECIPIENT_LOOKS := ["Male_Adult_01", "Female_Adult_02", "Male_Adult_14", "Female_Adult_12", "Male_Adult_06", "Female_Adult_07", "Male_Adult_02"]
 const GUIDE_EVERY := 0.4
 const SET_TRIES := 12
 const FIRST_OFFER_DELAY := 6.0
 const BOARD_TEXT := "TUYỂN SHIPPER BÁN THỜI GIAN\nSHIP SIÊU SIÊU TỐC\n\n• Lương 20$ một giờ, giao gọn có thưởng\n• Tự chạy xe máy của mình, nhận ca linh hoạt\n• Giao quanh phường Cổ Đằng\n\nỨng tuyển trên app Culi24h\n(Tab → Culi24h)"
 var world: Node3D
 var active := false
-var orders: Array = []        # {id, label, node, position, done, entry}
+var orders: Array = []        # {id, label, node, position, done, entry, recipient}
 var current := -1
 var start_minute := 0
 var moving_seconds := 0.0
@@ -53,6 +56,7 @@ var _clerk_at := Vector3.ZERO
 var _boss_entry: Dictionary
 var _card: Control
 var _card_closed := Callable()
+var _delivering := ""        # the parcel whose delivery box is open: E/Enter hands it over, Esc keeps it
 var _chat := ""             # what the owner's last text waits for: "screen", "slot" or ""
 var _chatted := false
 var _proposed := -1
@@ -433,6 +437,7 @@ func start_shift() -> void:
 				label = place.label
 		var front: Vector2 = lot.front
 		var order := {"id": id, "label": label, "node": graph.place_node(id), "position": Vector3(front.x, world.plan.ground(front), front.y), "done": false}
+		order.recipient = _add_recipient(order, lot, orders.size())
 		order.entry = _add_delivery_point(order)
 		orders.append(order)
 	active = true
@@ -476,9 +481,60 @@ func _pick_parcels(graph: RefCounted) -> Array:
 			best_set = set
 	return best_set
 
+# The person the parcel is for, standing at the door of the place (a step to the side, clear of whoever
+# keeps it) and facing the street.
+func _add_recipient(order: Dictionary, lot: Dictionary, n: int) -> Node3D:
+	var person: Node3D = Person.new()
+	person.look = RECIPIENT_LOOKS[(n + int(_gear().shifts) * 3) % RECIPIENT_LOOKS.size()]
+	person.motion = "idle"
+	world.add_child(person)
+	var aside := Vector2(-lot.normal.y, lot.normal.x) * RECIPIENT_ASIDE
+	person.global_position = order.position + Vector3(aside.x, 0.0, aside.y)
+	person.rotation.y = atan2(-lot.normal.x, -lot.normal.y)
+	return person
+
+# E at the recipient opens the delivery box; it is the one thing to do there, whoever stands beside them.
 func _add_delivery_point(order: Dictionary) -> Dictionary:
-	world.add_interaction(order.position, "Giao kiện · %s" % order.label, deliver.bind(order.id), true)
-	return world.interactions.back()
+	var at: Vector3 = order.recipient.global_position if is_instance_valid(order.get("recipient")) else order.position
+	world.add_interaction(at, "Giao kiện · Người nhận ở %s" % order.label, open_delivery.bind(order.id), true)
+	var entry: Dictionary = world.interactions.back()
+	entry.urgent = true
+	return entry
+
+func _order(id: String) -> Dictionary:
+	for order in orders:
+		if order.id == id:
+			return order
+	return {}
+
+# The delivery box: which parcel, where to and for whom; E hands it over, Esc keeps it for later.
+func open_delivery(id: String) -> void:
+	var order := _order(id)
+	if order.is_empty() or order.done or card_open():
+		return
+	var number := orders.find(order) + 1
+	var text := "Kiện số %d/%d\nGiao tới: %s\nNgười nhận đang đứng chờ trước cửa.\nĐã chạy %d phút từ lúc nhận ca." % [number, orders.size(), order.label, world.minutes - start_minute]
+	_delivering = id
+	_show_card("Giao hàng · Ship Siêu Siêu Tốc", text, "Giao hàng · E", func(): deliver(id))
+	var later := Button.new()
+	later.text = "Để sau · Esc"
+	later.custom_minimum_size.y = 36
+	later.pressed.connect(cancel_delivery)
+	_card.find_children("*", "VBoxContainer", true, false)[0].add_child(later)
+	if order.recipient != null and is_instance_valid(order.recipient):
+		order.recipient.play("talk")
+
+func delivery_open() -> bool:
+	return card_open() and _delivering != ""
+
+func cancel_delivery() -> void:
+	if not delivery_open():
+		return
+	var order := _order(_delivering)
+	_card_closed = Callable()
+	close_card()
+	if not order.is_empty() and is_instance_valid(order.get("recipient")):
+		order.recipient.play("idle")
 
 func select(index: int) -> void:
 	if index >= 0 and index < orders.size() and not orders[index].done:
@@ -492,6 +548,7 @@ func deliver(id: String) -> void:
 		order.done = true
 		delivered_ids.append(order.id)
 		world.interactions.erase(order.entry)
+		_send_off(order)
 		world.hud.show_hint("Đã giao · %s (%d/%d)" % [order.label, delivered_ids.size(), orders.size()], 4.0)
 		world.click_sound.play()
 		if current == i:
@@ -501,6 +558,15 @@ func deliver(id: String) -> void:
 		else:
 			_sync_phone()
 		return
+
+# The recipient takes the parcel, says a word of thanks and goes back in.
+func _send_off(order: Dictionary) -> void:
+	var person: Node3D = order.get("recipient")
+	order.recipient = null
+	if not is_instance_valid(person):
+		return
+	person.play("talk")
+	get_tree().create_timer(2.5).timeout.connect(func(): if is_instance_valid(person): person.queue_free())
 
 func _first_left() -> int:
 	for i in range(orders.size()):
@@ -559,6 +625,8 @@ func abort() -> void:
 func _clear() -> void:
 	for order in orders:
 		world.interactions.erase(order.entry)
+		if is_instance_valid(order.get("recipient")):
+			order.recipient.queue_free()
 	active = false
 	orders = []
 	current = -1
@@ -711,6 +779,7 @@ func close_card() -> void:
 		return
 	_card.queue_free()
 	_card = null
+	_delivering = ""
 	world.player.enabled = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if _card_closed.is_valid():
@@ -718,6 +787,14 @@ func close_card() -> void:
 	_card_closed = Callable()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if delivery_open() and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			cancel_delivery()
+			get_viewport().set_input_as_handled()
+		elif event.keycode in [KEY_E, KEY_ENTER, KEY_KP_ENTER]:
+			close_card()
+			get_viewport().set_input_as_handled()
+		return
 	if card_open() and event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ENTER or event.keycode == KEY_ESCAPE or event.keycode == KEY_KP_ENTER):
 		close_card()
 		get_viewport().set_input_as_handled()

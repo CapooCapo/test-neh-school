@@ -5,6 +5,10 @@ const Dialogue := preload("res://scripts/visual_novel_dialogue.gd")
 const Gear := preload("res://scripts/night_gear.gd")
 const CaroPeople := preload("res://scripts/caro/caro_people.gd")
 const PosedPerson := preload("res://scripts/town/posed_person.gd")
+# The red plastic stool the seated shopkeepers sit on.
+const STOOL_TOP := 0.42
+# Where a seated person's feet rest, in front of the stool.
+const FEET_AHEAD := 0.45
 const CAST := {
 	"hoa": {"name": "Cô Hoa", "look": "Female_Adult_07", "place": "post", "inward": -0.8, "motion": "idle"},
 	"sau": {"name": "Bà Sáu", "look": "Female_Adult_02", "place": "shop", "inward": 0.9, "motion": "sit"},
@@ -46,7 +50,13 @@ func setup(town: Node3D) -> void:
 		person.rotation.y = atan2(-lot.normal.x, -lot.normal.y)
 		people[id] = person
 		if role.motion == "sit":
-			_stool(person.global_position)
+			# On sloping ground (the tea stall by the field road) the feet, a step in front, may stand higher
+			# than the stool: the seat follows whichever is higher and the stool reaches down to the ground.
+			var feet: Vector2 = spot - lot.normal * FEET_AHEAD
+			var floor_y: float = world.plan.ground(spot)
+			person.global_position.y = maxf(floor_y, world.plan.ground(feet))
+			_stool(person.global_position, floor_y)
+			person.sit_on(STOOL_TOP)
 		world.add_interaction(person.global_position, "Nói chuyện với %s" % role.name, talk.bind(id))
 	world.add_interaction(Vector3(262, 0, 26), "Vào trường · Bắt đầu đêm", _gate)
 	gear = Gear.read()
@@ -131,19 +141,21 @@ func pay(amount: int) -> void:
 	gear.money += amount
 	Gear.write(gear)
 
-func _stool(at: Vector3) -> void:
+# A stool whose seat is STOOL_TOP above `at`; its foot goes down to `floor_y` when that is lower.
+func _stool(at: Vector3, floor_y := INF) -> void:
+	var bottom := minf(at.y, floor_y)
 	var seat := MeshInstance3D.new()
 	var shape := CylinderMesh.new()
 	shape.top_radius = 0.17
 	shape.bottom_radius = 0.2
-	shape.height = 0.42
+	shape.height = at.y + STOOL_TOP - bottom
 	seat.mesh = shape
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = Color(0.72, 0.12, 0.10)
 	paint.roughness = 0.5
 	seat.material_override = paint
 	world.add_child(seat)
-	seat.global_position = at + Vector3.UP * 0.21
+	seat.global_position = Vector3(at.x, (bottom + at.y + STOOL_TOP) * 0.5, at.z)
 
 func playing() -> bool:
 	return not finished_day

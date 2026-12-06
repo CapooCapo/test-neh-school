@@ -10,6 +10,7 @@ const BRIDGE_END := 130.0
 const BRIDGE_RISE := 3.0
 const FIELD_LEVEL := -0.22
 const KERB := 0.14
+const SHOULDER := 1.6
 const FLOOR := 3.4
 # What lines each kind of street: weights for tube house, modern town house, single-storey cottage.
 const KINDS := ["tube", "modern", "cottage"]
@@ -113,8 +114,24 @@ func ground(p: Vector2) -> float:
 	if in_corridor(p, 0.0, -1, true):
 		return 0.0
 	if p.x >= BRIDGE_END:
-		return FIELD_LEVEL
+		return _field(p)
 	return KERB if in_corridor(p, 0.0) else 0.0
+
+# Out on the salt fields a country road's dirt shoulder slopes from the road's edge (0) down to the field
+# over SHOULDER metres (town_builder draws it so); past it the field is flat.
+func _field(p: Vector2) -> float:
+	var near: Dictionary = nearest(p)
+	if near.is_empty():
+		return FIELD_LEVEL
+	var road: Dictionary = roads[near.road]
+	if road.kind != "country":
+		return FIELD_LEVEL
+	var tangent: Vector2 = road.tangents[near.at]
+	var lateral := absf((p - road.path[near.at]).dot(Vector2(-tangent.y, tangent.x)))
+	var out: float = lateral - road.width * 0.5
+	if out >= SHOULDER:
+		return FIELD_LEVEL
+	return maxf(lerpf(0.0, FIELD_LEVEL - 0.06, clampf(out / SHOULDER, 0.0, 1.0)), FIELD_LEVEL)
 
 func river_west(z: float) -> float:
 	var road: Dictionary = road_named("Đường Bến Trầu")
