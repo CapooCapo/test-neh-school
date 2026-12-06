@@ -16,7 +16,7 @@ func setup(school: Node3D) -> void:
 	music.play()
 	voice = AudioStreamPlayer.new()
 	add_child(voice)
-	for title in ["footstep", "torch", "door", "door_bang", "lock", "pickup", "paper", "hurt", "memory", "camera", "chair_impact"]:
+	for title in ["footstep", "torch", "door", "door_bang", "lock", "pickup", "paper", "hurt", "memory", "camera", "chair_impact", "floor_thud"]:
 		sounds[title] = load("res://assets/audio/%s.wav" % title)
 	for i in range(4):
 		var sound := AudioStreamPlayer3D.new()

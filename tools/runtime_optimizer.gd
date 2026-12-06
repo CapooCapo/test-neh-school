@@ -9,7 +9,7 @@ var materials := {}
 var material_ids := {}
 var adapted_meshes := {}
 var unit_box := BoxMesh.new()
-const RealmRules = preload("res://scripts/realm_prop_rules.gd")
+const RealmRules = preload("res://tools/batch_rules.gd")
 
 func canonical(mat: Material) -> Material:
 	if mat == null or not mat is StandardMaterial3D:

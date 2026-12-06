@@ -17,6 +17,7 @@ const SPOTS := [
 
 static func apply(world: Node3D) -> void:
 	_round_fountain(world)
+	preload("res://scripts/cement/sealed_door.gd").build(world)
 	var container: Node3D = world.get_node("HidingSpots")
 	for entry in SPOTS:
 		var spot := Spot.new()

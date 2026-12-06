@@ -424,6 +424,7 @@ func build() -> void:
 	elevation = 0.0
 	build_stairwell()
 	build_service_storage()
+	build_sealed_room()
 	build_campus()
 	preload("res://tools/perimeter_builder.gd").build(school)
 	school.set_meta("room_catalog", room_catalog)
@@ -475,6 +476,7 @@ const ROOM_TITLES := {
 	"lab": "PHÒNG THÍ NGHIỆM", "staff": "PHÒNG GIÁO VIÊN", "infirmary": "PHÒNG Y TẾ",
 	"art": "PHÒNG MỸ THUẬT", "music": "PHÒNG ÂM NHẠC", "lecture": "PHÒNG ĐA NĂNG",
 	"club": "PHÒNG CÂU LẠC BỘ", "archive": "PHÒNG LƯU TRỮ", "storage": "KHO THIẾT BỊ",
+	"principal": "PHÒNG HIỆU TRƯỞNG",
 	"restroom": "NHÀ VỆ SINH"
 }
 
@@ -582,6 +584,20 @@ func furnish_room(x: float, z: float, width: float, depth: float, number: int, k
 			prop("bookcaseOpen", Vector3(left + 1.5, 0, front + 1.3), 2.1)
 			prop("coatRackStanding", Vector3(right - 1.2, 0, front + 1.4), 1.8)
 			prop("bench", Vector3(x, 0, z + depth * 0.5 - 2.5), 0.85)
+		"principal":
+			# One big desk facing the door, the visitors' chairs before it, closed cabinets behind.
+			prop("deskTeacher", Vector3(x, 0, front + 3.0), 0.79, PI)
+			prop("chairDesk", Vector3(x, 0, front + 2.1), 0.95, PI)
+			for side in [-1, 1]:
+				prop("chair", Vector3(x + side * 0.8, 0, front + 4.3), 0.95)
+				prop("bookcaseClosedWide", Vector3(x + side * 3.2, 0, front + 0.45), 2.0)
+			prop("bookcaseOpen", Vector3(left + 0.6, 0, z + 1.5), 2.1, PI / 2)
+			for offset in [-0.2, 0.0, 0.2]:
+				prop("books", Vector3(left + 0.6, 1.35, z + 1.5 + offset), 0.35, PI / 2, false)
+			prop("bench", Vector3(right - 1.0, 0, z + 1.0), 0.85, -PI / 2)
+			prop("coatRackStanding", Vector3(right - 1.2, 0, front + 1.2), 1.8)
+			box(architecture, "PrincipalPlaque", Vector3(x, 2.3, front + 0.18), Vector3(2.6, 0.5, 0.05), trim_mat, false)
+			sign_text(architecture, "HIỆU TRƯỞNG", Vector3(x, 2.3, front + 0.22), 0, 26, Color(0.85, 0.78, 0.57))
 		"infirmary":
 			for row in range(3):
 				var p := Vector3(left + 3.0, 0, front + 3 + row * 4.5)
@@ -771,7 +787,7 @@ func build_annex(floor_number: int) -> void:
 	floor_area(Vector2(0, -40.5), Vector2(64, 3))
 	box(architecture, "AnnexLowCeiling", Vector3(0, 3.05, -40.5), Vector3(64, 0.18, 3), wall_mat)
 	var kinds: Array = [
-		["library", "classroom", "lab", "staff", "infirmary"],
+		["library", "classroom", "lab", "principal", "infirmary"],
 		["computer", "classroom", "art", "archive", "classroom"],
 		["lecture", "classroom", "music", "club", "storage"]][floor_number - 1]
 	for index in range(5):
@@ -810,7 +826,16 @@ func build_link(side: int, floor_number: int) -> void:
 	wall(Vector3(side * 39.5, 1.8, 8), Vector3(3.25, 3.6, 0.25))
 	window_wall_z(-39, side * 35, 6)
 	# East stops short: the stair block's own wall carries on from here.
-	wall(Vector3(side * 36.5 if side < 0 else 34.15, 1.8, -42), Vector3(9 if side < 0 else 4.3, 3.6, 0.25))
+	if side < 0 and floor_number == 1:
+		# A doorway into the sealed room (build_sealed_room). The cement and whatever hides it
+		# are laid at runtime by sealed_room.gd, which also breaks them.
+		var jamb_w := SEALED_DOOR.x - DOOR_OPENING * 0.5
+		var jamb_e := SEALED_DOOR.x + DOOR_OPENING * 0.5
+		wall(Vector3((-41.0 + jamb_w) * 0.5, 1.8, -42), Vector3(jamb_w + 41.0, 3.6, 0.25))
+		wall(Vector3((jamb_e - 32.0) * 0.5, 1.8, -42), Vector3(-32.0 - jamb_e, 3.6, 0.25))
+		box(architecture, "SealedDoorHeader", Vector3(SEALED_DOOR.x, 3.15, -42), Vector3(DOOR_OPENING, 0.9, 0.25), wall_mat)
+	else:
+		wall(Vector3(side * 36.5 if side < 0 else 34.15, 1.8, -42), Vector3(9 if side < 0 else 4.3, 3.6, 0.25))
 	if floor_number == 1:
 		for z in [-41.8, -39.2]:
 			wall(Vector3(side * 41, 1.8, z), Vector3(0.25, 3.6, 0.4))
@@ -891,6 +916,66 @@ func build_service_storage() -> void:
 	prop("deskTeacher", Vector3(-45, 0, -56), 0.79)
 	sign_text(architecture, "NHÀ KHO / THIẾT BỊ TRƯỜNG", Vector3(-45, 3.15, -46.8), 0, 24)
 	box(campus, "StorageRoof", Vector3(-45, 3.95, -53), Vector3(12.5, 0.20, 12.5), dark_mat)
+
+# A small room squeezed between the service storage and the library, its only door opening off
+# the west link's stub of corridor. Its contents (the safe) are runtime too.
+const SEALED_DOOR := Vector2(-34, -42)
+const SEALED_ROOM := Rect2(-36, -50, 4, 8)
+
+func build_sealed_room() -> void:
+	var center := SEALED_ROOM.get_center()
+	floor_area(center, SEALED_ROOM.size)
+	wall(Vector3(SEALED_ROOM.position.x, 1.8, center.y), Vector3(0.25, 3.6, SEALED_ROOM.size.y))
+	wall(Vector3(center.x, 1.8, SEALED_ROOM.position.y), Vector3(SEALED_ROOM.size.x, 3.6, 0.25))
+	box(campus, "SealedRoomRoof", Vector3(center.x - 0.1, 3.7, center.y), Vector3(SEALED_ROOM.size.x + 0.4, 0.2, SEALED_ROOM.size.y + 0.2), dark_mat)
+	box(campus, "SealedRoomEaves", Vector3(SEALED_ROOM.position.x - 0.15, 1.8, center.y), Vector3(0.05, 3.6, SEALED_ROOM.size.y), exterior_mat, false)
+	box(campus, "SealedRoomEaves", Vector3(center.x, 1.8, SEALED_ROOM.position.y - 0.15), Vector3(SEALED_ROOM.size.x + 0.3, 3.6, 0.05), exterior_mat, false)
+	prop("cardboardBoxClosed", Vector3(-35.2, 0, -49.1), 0.7, 0.3)
+	prop("cardboardBoxClosed", Vector3(-35.3, 0.7, -49.0), 0.5, 1.1, false)
+	prop("table", Vector3(-32.8, 0, -47.5), 0.75, PI / 2)
+	fixture(Vector3(center.x, 3.48, center.y), false)
+
+# A garden shed in the back yard behind the library: the tools for the cement. Door on the south
+# face, toward the school; one window on the east face, where the guard's torch comes through.
+const SHED := Rect2(-20.5, -72.5, 5, 4)
+const SHED_HEIGHT := 2.6
+const SHED_DOOR_X := -18.0
+const SHED_DOOR_WIDTH := 1.1
+
+func build_garden_shed() -> void:
+	var plank := material(Color(0.36, 0.27, 0.18))
+	var west := SHED.position.x
+	var east := SHED.end.x
+	var north := SHED.position.y
+	var south := SHED.end.y
+	var mid := SHED.get_center()
+	var h := SHED_HEIGHT
+	box(campus, "ShedFloor", Vector3(mid.x, 0.03, mid.y), Vector3(SHED.size.x, 0.06, SHED.size.y), wood_mat, false)
+	box(campus, "ShedWall", Vector3(mid.x, h * 0.5, north), Vector3(SHED.size.x, h, 0.12), plank)
+	box(campus, "ShedWall", Vector3(west, h * 0.5, mid.y), Vector3(0.12, h, SHED.size.y), plank)
+	# East wall with a window 1.2 m wide, 1.1 to 1.9 m up.
+	var win_n := mid.y - 0.6
+	var win_s := mid.y + 0.6
+	box(campus, "ShedWall", Vector3(east, h * 0.5, (north + win_n) * 0.5), Vector3(0.12, h, win_n - north), plank)
+	box(campus, "ShedWall", Vector3(east, h * 0.5, (win_s + south) * 0.5), Vector3(0.12, h, south - win_s), plank)
+	box(campus, "ShedWall", Vector3(east, 0.55, mid.y), Vector3(0.12, 1.1, 1.2), plank)
+	box(campus, "ShedWall", Vector3(east, (1.9 + h) * 0.5, mid.y), Vector3(0.12, h - 1.9, 1.2), plank)
+	box(campus, "ShedWindowSill", Vector3(east + 0.05, 1.08, mid.y), Vector3(0.2, 0.05, 1.3), wood_mat, false)
+	# South wall around the doorway; the door leaf is runtime (garden_shed.gd swings it).
+	var door_w := SHED_DOOR_X - SHED_DOOR_WIDTH * 0.5
+	var door_e := SHED_DOOR_X + SHED_DOOR_WIDTH * 0.5
+	box(campus, "ShedWall", Vector3((west + door_w) * 0.5, h * 0.5, south), Vector3(door_w - west, h, 0.12), plank)
+	box(campus, "ShedWall", Vector3((door_e + east) * 0.5, h * 0.5, south), Vector3(east - door_e, h, 0.12), plank)
+	box(campus, "ShedWall", Vector3(SHED_DOOR_X, (2.15 + h) * 0.5, south), Vector3(SHED_DOOR_WIDTH, h - 2.15, 0.12), plank)
+	box(campus, "ShedRoof", Vector3(mid.x, h + 0.05, mid.y), Vector3(SHED.size.x + 0.5, 0.1, SHED.size.y + 0.6), dark_mat)
+	# Shelves of boxes on the west wall and a rack on the north wall for long tools.
+	for y in [0.9, 1.6]:
+		box(campus, "ShedShelf", Vector3(west + 0.3, y, mid.y + 0.5), Vector3(0.45, 0.04, 2.0), wood_mat, false)
+	prop("cardboardBoxClosed", Vector3(west + 0.3, 0.92, mid.y + 0.1), 0.38, 0.2, false)
+	prop("cardboardBoxClosed", Vector3(west + 0.3, 1.62, mid.y + 0.9), 0.32, 1.0, false)
+	prop("cardboardBoxClosed", Vector3(west + 0.4, 0.06, mid.y + 1.2), 0.5, 0.4)
+	box(campus, "ShedToolRack", Vector3(mid.x + 0.6, 1.5, north + 0.1), Vector3(1.8, 0.08, 0.08), wood_mat, false)
+	box(campus, "ShedPath", Vector3(SHED_DOOR_X, -0.014, south + 3.0), Vector3(1.2, 0.048, 6.0), floor_mat, false)
 
 func stair_floor(center: Vector2, dimensions: Vector2, height: float) -> void:
 	box(architecture, "StairLanding", Vector3(center.x, height - 0.10, center.y), Vector3(dimensions.x, 0.20, dimensions.y), floor_mat)
@@ -1027,6 +1112,7 @@ func build_campus() -> void:
 		prop("stone_largeC", Vector3(-45 + cos(angle) * 4.5, 0, 43 + sin(angle) * 4), 0.6, angle, false, true)
 	build_sports_court()
 	build_rear_grounds()
+	build_garden_shed()
 	build_rooftop()
 	# Roof pieces leave a real opening over the stair flights.
 	for side in [-1, 1]:

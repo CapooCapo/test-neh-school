@@ -98,6 +98,8 @@ func _draw() -> void:
 				name_text += " · chuột phải để bấm sạc"
 			elif kind == "chalk":
 				name_text += " · giữ / thả"
+			elif kind == "axe":
+				name_text += " · chuột trái để bổ"
 			text_at(name_text, start + Vector2(0, -9), ink, 13)
 		if p.chalk_charging:
 			meter(Vector2(width / 2 - 55, height - 139), p.chalk_charge_fraction() * 100, Color(0.82, 0.77, 0.52), 110)
@@ -127,6 +129,10 @@ func _draw_item(kind: String, at: Vector2, color: Color) -> void:
 			draw_rect(Rect2(at - Vector2(6, 2), Vector2(12, 4)), color)
 		"chalk":
 			draw_line(at + Vector2(-7, 8), at + Vector2(7, -8), color, 6)
+		"axe":
+			# Handle on the slant, the head across its top.
+			draw_line(at + Vector2(-9, 12), at + Vector2(6, -9), color, 2.5)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(1, -13), at + Vector2(12, -9), at + Vector2(14, -1), at + Vector2(6, -6)]), color)
 		"medal":
 			draw_arc(at + Vector2(0, 3), 7, 0, TAU, 20, color, 2)
 			draw_line(at + Vector2(-5, -12), at + Vector2(0, -4), color, 2)

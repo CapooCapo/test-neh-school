@@ -25,6 +25,8 @@ var blink_time := 0.0
 var blackout := false
 var power_surge := false
 var briefing_complete := false
+# The cement chapter: no Night 0 chain, every door opens.
+var free_roam := false
 var stairs_open := false
 var panel: PanelContainer
 var heading: Label
@@ -125,10 +127,11 @@ func make_interactable(kind: String, pos: Vector3) -> Node3D:
 	return item
 
 func panel_visible() -> bool:
+	if free_roam and world.cement_night != null and world.cement_night.ui_open(): return true
 	return panel != null and panel.visible
 
 func narrative_paused() -> bool:
-	return false
+	return free_roam and world.cement_night != null and world.cement_night.ui_open()
 
 func tutorial_active() -> bool:
 	return world.survival.active and stage < Stage.SURVIVE_NIGHT
@@ -139,10 +142,12 @@ func camera_allowed() -> bool:
 	return not tutorial_active() or stage == Stage.PHOTO_EVIDENCE and guard_part.part == guard_part.Part.PHOTO
 
 func controls_player() -> bool:
+	if free_roam and world.cement_night != null and world.cement_night.locks_player(): return true
 	return runner.active or escape.locks_player() or restroom.locks_player() or guard_part.locks_player() or stage == Stage.BASEMENT_DESCENT
 
 func room_available(number: int) -> bool:
 	# During the tail block B's top-floor rooms are open; on the way out every room is.
+	if free_roam: return true
 	return number == 103 or number == RESTROOM and stage >= Stage.NOISE_UPSTAIRS or number in [1301, 1302, 1303] and stage in [Stage.STEALTH, Stage.PHOTO_EVIDENCE] or stage == Stage.ESCAPE_RUN
 
 func door_locked(_room_number: int) -> bool:
@@ -155,6 +160,7 @@ func can_cross_midnight() -> bool:
 	return stage == Stage.BASEMENT_DESCENT and stage_time >= DESCENT_SECONDS or briefing_complete
 
 func current_goal() -> String:
+	if free_roam and world.cement_night != null: return world.cement_night.goal()
 	match stage:
 		Stage.ROOM_LURE: return "Khám phá ngôi trường"
 		Stage.NOISE_UPSTAIRS: return "Tiếng kính vỡ ngay trên lầu · Nước đang rỉ xuống trần"
@@ -267,6 +273,7 @@ func on_photo(framed: bool) -> void:
 	guard_part.guard.whistle_now()
 
 func hear_noise(at: Vector3, radius: float, source: String) -> void:
+	if free_roam and world.cement_night != null: world.cement_night.hear(at, radius, source)
 	if guard_part != null and guard_part.active(): guard_part.guard.hear(at, radius, source)
 
 func photo_taken() -> void:
@@ -393,7 +400,8 @@ func _process(delta: float) -> void:
 	if world.survival.finished: stage = Stage.COMPLETE
 
 func _input(event: InputEvent) -> void:
-	if panel_visible() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	# Only its own panel: the cement chapter's screens (counted in panel_visible) close themselves.
+	if panel != null and panel.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		close()
 		get_viewport().set_input_as_handled()
 

@@ -38,7 +38,7 @@ static func build(school: Node3D) -> void:
 	add_spot(container, school, "WarehouseTable", Vector3(-43.3, 0, -57.4), 0, Spot.Kind.TABLE)
 
 static func table_room(room: Dictionary) -> bool:
-	if room.block == "SERVICE" or room.kind in ["staff", "storage", "archive"]:
+	if room.block == "SERVICE" or room.kind in ["staff", "storage", "archive", "principal"]:
 		return false
 	return room.kind != "classroom" or int(room.number) % 2 == 0
 

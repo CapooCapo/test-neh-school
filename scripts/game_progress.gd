@@ -10,8 +10,9 @@ const CHAPTERS := [
 	{"id": "night1", "title": "Đêm 1", "text": "Trốn bác bảo vệ tới sáng", "scene": "res://scenes/school_runtime.tscn", "meta": "night_one"},
 	# "open": always unlocked in the chapter menu while it is being built.
 	{"id": "meadow", "title": "Đêm 1 · Đồng cỏ", "text": "Đi về phía chỗ sáng", "scene": "res://scenes/dream_meadow.tscn", "open": true},
+	{"id": "cement", "title": "Đêm 2 · Căn phòng bị bịt", "text": "Tấm ảnh cũ trong phòng hiệu trưởng", "scene": "res://scenes/school_runtime.tscn", "meta": "cement_night", "open": true},
 ]
-const METAS := ["prologue", "chapter_corridor", "night_one", "next_survival_run"]
+const METAS := ["prologue", "chapter_corridor", "night_one", "cement_night", "next_survival_run"]
 static var path := "user://progress.cfg"
 static var recording := true
 

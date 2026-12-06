@@ -21,6 +21,7 @@ const Progress := preload("res://scripts/game_progress.gd")
 
 # Night 1 is hunted by the guard through the whole school.
 var guard_night := false
+var cement_night: Node
 # AI A of Night 1 (hunt_director.gd); its `hunter` is the guard himself.
 var hunt: Node
 # Night 1's four students (hunt_team.gd); null on other nights.
@@ -138,6 +139,9 @@ func _ready() -> void:
 	elif get_tree().has_meta("chapter_corridor"):
 		get_tree().remove_meta("next_survival_run")
 		call_deferred("_begin_corridor")
+	elif get_tree().has_meta("cement_night"):
+		get_tree().remove_meta("next_survival_run")
+		call_deferred("_begin_cement_night")
 	elif bool(get_tree().get_meta("next_survival_run", false)):
 		get_tree().remove_meta("next_survival_run")
 		survival.call_deferred("start_run")
@@ -339,6 +343,13 @@ func _begin_corridor() -> void:
 
 # Night 1, reached through the school gate after the free morning: the prologue is over, so the
 # campus is open and the guard hunts the group from the first minute.
+func _begin_cement_night() -> void:
+	Progress.mark("cement")
+	survival.start_run(false)
+	cement_night = preload("res://scripts/cement/cement_night.gd").new()
+	add_child(cement_night)
+	cement_night.setup(self)
+
 func _begin_night_one() -> void:
 	Progress.mark("night1")
 	guard_night = true
