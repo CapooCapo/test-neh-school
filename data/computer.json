@@ -1,0 +1,14 @@
+{
+	"_note": "Peter's virtual disk. Placeholder content until the story is written. Folders listed here exist even when empty; a file's folders are created from its path.",
+	"folders": [
+		"/home/peter/documents",
+		"/home/peter/downloads",
+		"/home/peter/pictures",
+		"/mnt"
+	],
+	"files": [
+		{"path": "/home/peter/readme.txt", "body": "[PLACEHOLDER] Nội dung tệp này sẽ được nhóm viết sau.\nGõ 'help' để xem các lệnh."},
+		{"path": "/home/peter/documents/notes.txt", "body": "[PLACEHOLDER] Ghi chú mẫu."},
+		{"path": "/home/peter/.hidden.txt", "body": "[PLACEHOLDER] Tệp ẩn mẫu, chỉ hiện với 'ls -a'."}
+	]
+}

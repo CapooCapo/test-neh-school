@@ -9,7 +9,19 @@ var materials := {}
 var material_ids := {}
 var adapted_meshes := {}
 var unit_box := BoxMesh.new()
-const RealmRules = preload("res://scripts/realm_prop_rules.gd")
+
+# Batches are split by kind so the game can still find furniture (2) among the runtime geometry.
+static func category_for(node: Node, school: Node) -> int:
+	var path := String(school.get_path_to(node))
+	if path.begins_with("Landscape/"):
+		return 3
+	if path.begins_with("Furniture/fountain/"):
+		return 4
+	if path.begins_with("Furniture/") or path.begins_with("HidingSpots/"):
+		return 2
+	if path.begins_with("Atmosphere/") or path.contains("TransparentWindow"):
+		return -1
+	return 1
 
 func canonical(mat: Material) -> Material:
 	if mat == null or not mat is StandardMaterial3D:
@@ -47,8 +59,8 @@ func optimize(school: Node3D) -> void:
 			continue
 		var mesh: Mesh = node.mesh
 		var transform: Transform3D = inverse * node.global_transform
-		var realm_transform: Transform3D = inverse * RealmRules.change_for(node, school) * node.global_transform
-		var category: int = RealmRules.category_for(node, school)
+		var realm_transform: Transform3D = transform
+		var category: int = category_for(node, school)
 		if node.material_override is ShaderMaterial:
 			category = 0
 		var override: Material = canonical(node.material_override)
@@ -97,7 +109,7 @@ func optimize(school: Node3D) -> void:
 		for collision in body.get_children():
 			if collision is CollisionShape3D and collision.shape != null and not collision.disabled:
 				var transform: Transform3D = inverse * collision.global_transform
-				var realm_transform: Transform3D = inverse * RealmRules.change_for(collision, school) * collision.global_transform
+				var realm_transform: Transform3D = transform
 				transform.origin -= origin_for(cell)
 				realm_transform.origin -= origin_for(cell)
 				physics_groups[key].shapes.append({"shape": collision.shape, "transform": transform, "realm_transform": realm_transform})
