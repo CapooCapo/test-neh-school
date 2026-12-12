@@ -9,6 +9,7 @@ const Xp := preload("res://scripts/computer/xp_skin.gd")
 const OsWindow := preload("res://scripts/computer/os_window.gd")
 const OsButton := preload("res://scripts/computer/os_button.gd")
 const Terminal := preload("res://scripts/computer/app_terminal.gd")
+const CipherApp := preload("res://scripts/computer/app_cipher.gd")
 const CRT := preload("res://assets/materials/crt_screen.gdshader")
 const TASKBAR := 38
 const SCREEN_SIZE := Vector2i(1280, 720)
@@ -19,7 +20,7 @@ const APPS := [
 	{"id": "terminal", "title": "Terminal", "size": Vector2(640, 400)},
 	{"id": "mail", "title": "Thư", "size": Vector2(720, 460)},
 	{"id": "recover", "title": "Phục hồi ảnh", "size": Vector2(760, 520)},
-	{"id": "cipher", "title": "Giải mã", "size": Vector2(560, 400)},
+	{"id": "cipher", "title": "Giải mã", "size": Vector2(560, 480)},
 	{"id": "trash", "title": "Thùng rác", "size": Vector2(480, 320)},
 ]
 var screen: SubViewportContainer
@@ -446,6 +447,13 @@ func _fill_app(id: String, body: Control) -> void:
 		var terminal := Terminal.new()
 		terminal.exit_requested.connect(close_app.bind(id))
 		body.add_child(terminal)
+		return
+	if id == "cipher":
+		for side in ["left", "right", "top", "bottom"]:
+			body.add_theme_constant_override("margin_" + side, 0)
+		var cipher := CipherApp.new()
+		cipher.exit_requested.connect(close_app.bind(id))
+		body.add_child(cipher)
 		return
 	var notes := {
 		"terminal": "Dòng lệnh: đọc tệp, tìm khóa, mở ổ USB.",
