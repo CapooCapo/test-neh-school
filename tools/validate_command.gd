@@ -1,0 +1,81 @@
+extends SceneTree
+# godot --headless --path . --script tools/validate_command.gd
+const Cmd := preload("res://scripts/computer/command_logic.gd")
+var failures := 0
+
+func check(label: String, ok: bool) -> void:
+	if ok:
+		print("PASS  ", label)
+	else:
+		failures += 1
+		print("FAIL  ", label)
+
+func _init() -> void:
+	run()
+	print("%d failure(s)" % failures)
+	quit(1 if failures > 0 else 0)
+
+func make() -> RefCounted:
+	var cmd = Cmd.new()
+	cmd.register("help", "Show the commands.", func(_a): return "help text")
+	cmd.register("open", "Open a file.", func(a): return "opened " + " ".join(PackedStringArray(a)), ["a.txt", "b.txt", "note.txt"])
+	cmd.register("list", "List the files.", func(_a): return "files")
+	cmd.register("lock", "Lock the door.", func(_a): return "locked")
+	cmd.register("tag", "Tag a file.", func(_a): return "tag")
+	cmd.register("tags", "Show tags.", func(_a): return "tags")
+	return cmd
+
+func run() -> void:
+	var cmd = make()
+	check("normalize collapses spaces and keeps one trailing space", Cmd.normalize("  open   a.txt ") == "open a.txt ")
+	check("normalize of blank is empty", Cmd.normalize("   ") == "")
+	check("run a command", cmd.run("help")["output"] == "help text" and cmd.run("help")["ok"])
+	check("a unique prefix is enough", cmd.run("he")["command"] == "help")
+	check("case does not matter", cmd.run("HELP")["command"] == "help")
+	check("arguments reach the handler", cmd.run("open a.txt")["output"] == "opened a.txt")
+	check("extra spaces around words are fine", cmd.run("  open   b.txt  ")["output"] == "opened b.txt")
+	var unknown: Dictionary = cmd.run("zzz")
+	check("unknown command is not ok and says so", not unknown["ok"] and String(unknown["output"]).contains("Unknown"))
+	var ambiguous: Dictionary = cmd.run("l")
+	check("ambiguous prefix lists the choices", not ambiguous["ok"] and String(ambiguous["output"]).contains("list") and String(ambiguous["output"]).contains("lock"))
+	check("an exact name wins over a longer one", cmd.run("tag")["command"] == "tag")
+	check("blank input does nothing", not cmd.run("   ")["ok"] and cmd.run("")["output"] == "")
+	check("help text lists every command", cmd.help_text().contains("open - Open a file.") and cmd.help_text().contains("tags - Show tags."))
+	var fresh = make()
+	check("fresh terminal: no ghost for empty input", fresh.ghost("") == "")
+	check("ghost completes a command name", fresh.ghost("he") == "lp")
+	check("ghost is empty when nothing matches", fresh.ghost("zzz") == "")
+	check("Tab completes the command", fresh.complete("he") == "help")
+	check("ghost completes a known argument", fresh.ghost("open n") == "ote.txt")
+	check("argument candidates after a space", fresh.candidates("open ").size() == 3)
+	check("the typed text is never its own candidate", not fresh.candidates("help").has("help"))
+	check("case is ignored when matching, the rest keeps its case", fresh.ghost("OP") == "en")
+	fresh.run("open b.txt")
+	fresh.run("open b.txt")
+	fresh.run("open b.txt")
+	fresh.run("open a.txt")
+	check("the most used line is suggested first", fresh.ghost("op") == "en b.txt")
+	check("empty input now suggests the most used line", fresh.ghost("") == "open b.txt")
+	check("Tab accepts the most used line", fresh.complete("op") == "open b.txt")
+	var tie = make()
+	tie.run("open a.txt")
+	tie.run("open b.txt")
+	check("equal use: the most recent line wins", tie.ghost("open ") == "b.txt")
+	check("used lines are suggested before unused ones", fresh.candidates("open ")[0] == "open b.txt" and fresh.candidates("open ")[1] == "open a.txt")
+	check("cycling steps through the candidates and wraps", fresh.cycle("open ", 0) != fresh.cycle("open ", 1) and fresh.cycle("open ", 0) == fresh.cycle("open ", fresh.candidates("open ").size()))
+	var before: int = fresh.recent.size()
+	fresh.run("zzz")
+	fresh.run("l")
+	check("failed lines are not remembered", fresh.recent.size() == before)
+	check("the remembered line is the canonical form", fresh.recent[fresh.recent.size() - 1] == "open a.txt")
+	var hist = make()
+	check("history with nothing keeps the current text", hist.history_prev("abc") == "abc")
+	hist.run("help")
+	hist.run("open a.txt")
+	check("up arrow gives the latest line", hist.history_prev("") == "open a.txt")
+	check("up again gives the one before", hist.history_prev("") == "help")
+	check("up at the start stays on the first", hist.history_prev("") == "help")
+	check("down arrow moves forward", hist.history_next("draft") == "open a.txt")
+	check("down past the end gives back the draft", hist.history_next("draft") == "draft")
+	hist.set_choices("open", ["x.txt"])
+	check("set_choices replaces the known arguments", hist.candidates("open x").has("open x.txt") and not hist.candidates("open b").has("open b.txt"))
