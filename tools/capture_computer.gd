@@ -37,7 +37,7 @@ func run() -> void:
 	var mail: Control = os.open_app("mail")
 	terminal.position = Vector2(140, 50)
 	mail.position = Vector2(470, 170)
-	os._select_icon(os.icon_for("recover"))
+	os._select_icon(os.icon_for("mail"))
 	await shot("windows", 4)
 	os.toggle_start_menu()
 	await shot("menu", 3)

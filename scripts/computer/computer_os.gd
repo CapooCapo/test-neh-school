@@ -4,12 +4,17 @@ extends Control
 # Every file and app is virtual: nothing here reads or writes the player's real disk.
 # F3 (debug) switches the monitor effects off, leaving the flat desktop picture.
 signal closed
+signal media_changed
 const Kit := preload("res://scripts/home/phone/phone_kit.gd")
 const Xp := preload("res://scripts/computer/xp_skin.gd")
 const OsWindow := preload("res://scripts/computer/os_window.gd")
 const OsButton := preload("res://scripts/computer/os_button.gd")
 const Terminal := preload("res://scripts/computer/app_terminal.gd")
 const CipherApp := preload("res://scripts/computer/app_cipher.gd")
+const PhotosApp := preload("res://scripts/computer/app_photos.gd")
+const FloppyApp := preload("res://scripts/computer/app_floppy.gd")
+const CorruptApp := preload("res://scripts/computer/app_corrupt.gd")
+const FolderApp := preload("res://scripts/computer/app_folder.gd")
 const CRT := preload("res://assets/materials/crt_screen.gdshader")
 const TASKBAR := 38
 const SCREEN_SIZE := Vector2i(1280, 720)
@@ -19,8 +24,12 @@ const CURVE := 0.045
 const APPS := [
 	{"id": "terminal", "title": "Terminal", "size": Vector2(640, 400)},
 	{"id": "mail", "title": "Thư", "size": Vector2(720, 460)},
-	{"id": "recover", "title": "Phục hồi ảnh", "size": Vector2(760, 520)},
-	{"id": "cipher", "title": "Giải mã", "size": Vector2(560, 480)},
+	{"id": "recover", "title": "Phục hồi ảnh", "size": Vector2(760, 520), "hidden": true},
+	{"id": "cipher", "title": "Giải mã", "size": Vector2(560, 480), "hidden": true},
+	{"id": "photos", "title": "Ảnh", "size": Vector2(720, 612)},
+	{"id": "floppy", "title": "Ổ đĩa mềm (A:)", "size": Vector2(430, 300), "hidden": true, "needs_disk": true},
+	{"id": "file", "title": "ghi_chu.dat", "size": Vector2(392, 580), "hidden": true},
+	{"id": "folder", "title": "Hồ sơ", "size": Vector2(560, 380)},
 	{"id": "trash", "title": "Thùng rác", "size": Vector2(480, 320)},
 ]
 var screen: SubViewportContainer
@@ -40,6 +49,10 @@ var task_buttons := {}
 var open_now := false
 var busy := false
 var crt_amount := 1.0
+# Photos sent from the phone: {image, texture, quality, verdict}. The disk in the drive, if any:
+# {label, file: {name, mask, cols, rows, cell}}; empty when the drive is empty.
+var photos: Array = []
+var floppy: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -239,6 +252,8 @@ func _build_icons() -> void:
 	icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desktop.add_child(icons)
 	for app in APPS:
+		if app.get("hidden", false):
+			continue
 		var icon := DesktopIcon.new(app.id, app.title)
 		icon.activated.connect(open_app.bind(app.id))
 		icon.selected.connect(_select_icon.bind(icon))
@@ -326,6 +341,8 @@ func _build_start_menu() -> void:
 	entries.add_theme_constant_override("separation", 2)
 	left.add_child(entries)
 	for app in APPS:
+		if app.get("hidden", false):
+			continue
 		var entry := OsButton.new("menu", app.title, app.id)
 		entry.size_flags_vertical = Control.SIZE_FILL
 		entry.pressed.connect(func():
@@ -363,6 +380,48 @@ func power_button() -> Control:
 	return start_menu.find_children("*", "Control", true, false).filter(func(node): return node.get("kind") == "power")[0]
 
 # --- Windows ---------------------------------------------------------------------------------------
+
+# A photo arrives from the phone. info needs quality (0 to 1) and verdict ("ok", "partial", "retake").
+func receive_photo(image: Image, info: Dictionary) -> void:
+	photos.append({"image": image, "texture": ImageTexture.create_from_image(image), "quality": float(info.get("quality", 0.0)), "verdict": String(info.get("verdict", "retake"))})
+	media_changed.emit()
+
+# A floppy disk goes into the drive. disk is {label, file: {name, mask, cols, rows, cell}}.
+func insert_floppy(disk: Dictionary) -> void:
+	floppy = disk
+	media_changed.emit()
+	# The drive's icon only exists once a disk is in. The OS announces it and opens it.
+	if icons != null and icon_for("floppy") == null:
+		var app := app_info("floppy")
+		var icon := DesktopIcon.new("floppy", app.title)
+		icon.activated.connect(open_app.bind("floppy"))
+		icon.selected.connect(_select_icon.bind(icon))
+		icons.add_child(icon)
+	_announce("Đã phát hiện thư mục mới trên A:")
+	open_app("floppy")
+
+# A short notice at the bottom right of the desktop, above the taskbar.
+func _announce(text: String) -> void:
+	if layer == null:
+		return
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("ffffe1")
+	style.border_color = Color.BLACK
+	style.set_border_width_all(1)
+	style.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", Color.BLACK)
+	panel.add_child(label)
+	layer.add_child(panel)
+	var area := layer.size if layer.size != Vector2.ZERO else Vector2(SCREEN_SIZE.x, SCREEN_SIZE.y - TASKBAR)
+	panel.position = Vector2(area.x - 300.0, area.y - 56.0)
+	panel.size = Vector2(290, 40)
+	get_tree().create_timer(4.0).timeout.connect(func(): if is_instance_valid(panel): panel.queue_free())
 
 func app_info(id: String) -> Dictionary:
 	for app in APPS:
@@ -454,6 +513,33 @@ func _fill_app(id: String, body: Control) -> void:
 		var cipher := CipherApp.new()
 		cipher.exit_requested.connect(close_app.bind(id))
 		body.add_child(cipher)
+		return
+	if id == "photos":
+		for side in ["left", "right", "top", "bottom"]:
+			body.add_theme_constant_override("margin_" + side, 0)
+		body.add_child(PhotosApp.new(self))
+		return
+	if id == "floppy":
+		for side in ["left", "right", "top", "bottom"]:
+			body.add_theme_constant_override("margin_" + side, 0)
+		var drive := FloppyApp.new(self)
+		drive.open_file.connect(open_app.bind("file"))
+		body.add_child(drive)
+		return
+	if id == "file":
+		for side in ["left", "right", "top", "bottom"]:
+			body.add_theme_constant_override("margin_" + side, 0)
+		# The corrupted file has holes you can see through, so this window paints no background.
+		var client: Control = body.get_parent()
+		client.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		var frame_window: Control = client.get_parent().get_parent().get_parent()
+		frame_window.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		body.add_child(CorruptApp.new(floppy.get("file", {})))
+		return
+	if id == "folder":
+		for side in ["left", "right", "top", "bottom"]:
+			body.add_theme_constant_override("margin_" + side, 0)
+		body.add_child(FolderApp.new())
 		return
 	var notes := {
 		"terminal": "Dòng lệnh: đọc tệp, tìm khóa, mở ổ USB.",

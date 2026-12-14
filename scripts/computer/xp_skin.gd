@@ -134,6 +134,29 @@ static func glyph(canvas: CanvasItem, kind: String, origin: Vector2, s: float) -
 			canvas.draw_rect(Rect2(6, 18, 32, 24), Color("9a6d12"), false, 1.5)
 			canvas.draw_circle(Vector2(22, 28), 3.5, Color("4a3410"))
 			canvas.draw_rect(Rect2(21, 29, 2, 7), Color("4a3410"))
+		"photos":
+			canvas.draw_rect(Rect2(2, 6, 40, 32), Color("f6f3e6"))
+			canvas.draw_rect(Rect2(6, 10, 32, 24), Color("6a9fd8"))
+			canvas.draw_circle(Vector2(14, 18), 4, Color("f2c94c"))
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(6, 34), Vector2(18, 22), Vector2(26, 30), Vector2(32, 24), Vector2(38, 34)]), Color("4ca642"))
+			canvas.draw_rect(Rect2(2, 6, 40, 32), Color("8f8a70"), false, 1.5)
+		"floppy":
+			canvas.draw_rect(Rect2(3, 3, 38, 38), Color("2f4f8f"))
+			canvas.draw_rect(Rect2(11, 3, 22, 13), Color("c9ccd2"))
+			canvas.draw_rect(Rect2(25, 5, 5, 9), Color("2f4f8f"))
+			canvas.draw_rect(Rect2(8, 24, 28, 17), Color("f2efe4"))
+			canvas.draw_rect(Rect2(3, 3, 38, 38), Color("1c2f5c"), false, 1.5)
+		"file":
+			canvas.draw_rect(Rect2(8, 3, 28, 38), Color("f6f3e6"))
+			canvas.draw_rect(Rect2(8, 3, 28, 38), Color("8f8a70"), false, 1.5)
+			canvas.draw_rect(Rect2(14, 12, 16, 4), Color("d94a4a"))
+			canvas.draw_rect(Rect2(14, 22, 10, 4), Color("d94a4a"))
+			canvas.draw_rect(Rect2(14, 31, 16, 4), Color("9aa0ab"))
+		"folder":
+			canvas.draw_rect(Rect2(6, 12, 32, 26), Color("e8c04a"))
+			canvas.draw_rect(Rect2(6, 8, 14, 6), Color("d2a82e"))
+			canvas.draw_rect(Rect2(18, 24, 10, 9), Color("3a3d45"))
+			canvas.draw_arc(Vector2(23, 24), 4.5, PI, TAU, 12, Color("3a3d45"), 2.0)
 		"trash":
 			canvas.draw_colored_polygon(PackedVector2Array([Vector2(9, 12), Vector2(35, 12), Vector2(32, 42), Vector2(12, 42)]), Color("b9c4d2"))
 			canvas.draw_rect(Rect2(6, 7, 32, 5), Color("dde3ec"))

@@ -137,14 +137,14 @@ func run() -> void:
 	check(not os.windows.has("terminal") and os.task_buttons.size() == 1, "close button removes window and taskbar button")
 
 	# A desktop icon near the left edge opens with a double click where it is drawn.
-	var spot: Vector2 = os.desktop_to_screen(os.icon_for("recover").get_global_rect().get_center())
+	var spot: Vector2 = os.desktop_to_screen(os.icon_for("mail").get_global_rect().get_center())
 	click(spot)
 	click(spot, false)
 	click(spot, true, true)
 	click(spot, false)
 	await frames(2)
-	check(os.windows.has("recover"), "double click on an icon opens its app")
-	check(os.icon_for("recover").chosen, "the clicked icon is selected")
+	check(os.windows.has("mail"), "double click on an icon opens its app")
+	check(os.icon_for("mail").chosen, "the clicked icon is selected")
 
 	# The terminal: typed keys reach it through the monitor, and it runs commands on the virtual disk.
 	var shell: Control = os.app_in(os.open_app("terminal"))
