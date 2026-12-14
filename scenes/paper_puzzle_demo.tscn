@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://csbe1401518df"]
+
+[ext_resource type="Script" uid="uid://bj1pop83o14w6" path="res://scripts/paper_puzzle/paper_puzzle_demo.gd" id="1_demo"]
+
+[node name="PaperPuzzleDemo" type="Node3D" unique_id=392493397]
+script = ExtResource("1_demo")
