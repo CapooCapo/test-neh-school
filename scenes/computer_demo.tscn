@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bnkfupom1v7wu"]
 
-[ext_resource type="Script" path="res://scripts/computer/computer_demo.gd" id="1_demo"]
+[ext_resource type="Script" uid="uid://dy2dlouhgtc00" path="res://scripts/computer/computer_demo.gd" id="1_demo"]
 
-[node name="ComputerDemo" type="Control"]
+[node name="ComputerDemo" type="Control" unique_id=770159438]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
