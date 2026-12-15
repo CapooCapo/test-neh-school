@@ -149,6 +149,17 @@ Model trong `assets/kitchen/`, đều CC0 1.0, lấy ngày 2026-11-14. Trang g�
 - "cutlery sounds" (https://opengameart.org/content/cutlery-sounds): đặt lon xuống bàn, cầm đũa.
 - Dùng lại âm thanh đã có của game: `paper.wav` (xé gói), `water_drip.wav` (thả mì), `water_leak.wav` (chắt nước), `chair_scrape.wav` (kéo ghế).
 
+### Quầy pha chế (`scripts/town/bar_counter.gd`, `scripts/town/bar_service.gd`, `scripts/town/bar/`)
+
+File do người làm game tự thêm vào, **giấy phép chưa xác nhận** (cần ghi nguồn và giấy phép trước khi phát hành).
+- `assets/audio/iceCup.mp3` (viên đá vào ly, dùng đoạn 0–0,72 s) và `assets/audio/mix.mp3` (khuấy muỗng, dùng đoạn 0,9–1,7 s): phát khi thả đá, hoặc khi thêm đường, chanh, khuấy.
+- `assets/audio/kitchen/free_stylized_coffee_machine_3d_model.glb` (máy pha espresso): đặt trên bàn pha chế ở Cà Phê Bến Sông (xe cà phê CoffeeCart_01 cũ đã bỏ khỏi cảnh, chỉ còn một quầy). Model có sẵn một tách dính liền ở khay; `bar_counter.gd` (`_strip_cup`) cắt các tam giác của tách đó khi dựng, để chỉ còn ca đong và ly của người chơi dưới vòi.
+- `assets/kitchen/clipboard_with_pen_and_paper_low-poly.glb`: tờ công thức nằm trên bàn, bấm E để camera ghé sát và đọc (chữ vẽ bằng giao diện đè lên).
+- Tiếng máy pha và tiếng rót dùng lại `assets/audio/kitchen/boil_loop.ogg` và `assets/audio/water_leak.wav`, tiếng đặt đồ dùng `can_on_table.ogg`.
+- Đêm 2, hệ thống camera (`scripts/cement/camera_system.gd`) chỉ dùng lại âm có sẵn: lon rỗng rơi là `can_on_table.ogg`, đồng hồ báo thức là `phone_buzz.wav` lặp, cầu dao là `lamp_pop.wav`, phá máy chủ là `chair_impact.wav` và `mirror_crash.wav`, camera báo động là `phone_ding.wav`. Ghế của bảo vệ là `chairDesk.glb` (Kenney, CC0).
+- Chưa dùng: `assets/audio/kitchen/coffee_cup.glb`, `assets/audio/kitchen/italian_coffee_machine.glb` (24 MB, nên xóa nếu không cần), `assets/kitchen/coffee_food_cart.glb`, `assets/kitchen/coffee_shop_cup.glb`.
+- Còn đang dùng hình khối dựng bằng code (chờ model thật): ca đong, ly thủy tinh, muỗng, hũ đường, lon sữa đặc, bình nước, xô đá, chanh, thùng rác, khay. Ưu tiên cao nhất: ca đong.
+
 ## Hành lang đỏ
 
 - **Nhạc (CC0):** `assets/music/chase_wolfgang.ogg` ("Chase!" của Wolfgang_) và `dark_ambience_gabovitch.ogg` ("Dark Ambience Loop" của Iwan Gabovitch). Nguồn ở `assets/music/corridor_sources.json`.
@@ -256,3 +267,25 @@ Cảnh `scenes/dream_meadow.tscn`, dựng trong `scripts/meadow/dream_meadow.gd`
 - Bóng đen ở khu vui chơi: dùng lại người MIT Rocketbox của khu phố (`assets/rocketbox/townsfolk/`, MIT), tô bằng `shadow_figure.gdshader`. Hộp thoại (`speech_bubble.gdshader`), dây cờ (`meadow_flag.gdshader`), đu dây xoay và pháo hoa đều tự dựng bằng code.
 - Đã cân nhắc và loại: Jacaranda Tree (208 MB), các cụm cỏ Grass Medium (hơn 1 triệu đa giác mỗi cụm, không rải nổi cả cánh đồng), "Big T" trên Poly Pizza (hóa ra là một nhân vật, không phải lều xiếc), dây đèn Holiday Lights (tọa độ hỏng, đã xóa).
 
+
+## Tiền truyện: xe buýt về Bến Trầu
+
+- Model: "Generic Town Bus" của own.guest (https://sketchfab.com/own.guest).
+- Nguồn: https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd
+- Giấy phép: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), bắt buộc ghi công tác giả.
+- Lưu ở `assets/vehicles/town_bus/town_bus.glb`. Đã chỉnh trong Blender: thu nhỏ về 12 m chiều dài, xoay mũi xe về +Z của Godot, đặt bánh xe chạm y = 0. Hình khối và vật liệu giữ nguyên.
+
+## Giấc mơ — Tuấn và Hồng chơi trốn tìm (Đêm 0)
+
+- Model của faizalramlan (https://sketchfab.com/faizalramlan), giấy phép CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), bắt buộc ghi công tác giả:
+  - "Raju Talking Standing": https://sketchfab.com/3d-models/raju-talking-standing-7bd00a65e8854c20a9aca19d037a6e62 → `assets/characters/students/student_boy.glb`
+  - "Student Green Talking Standing": https://sketchfab.com/3d-models/student-green-talking-standing-0cce7a5612c34caca05b1890f5759dfa → `assets/characters/students/student_girl.glb`
+- Lưu ý: cả hai là avatar Ready Player Me (vật liệu `Wolf3D_*`) gắn khung xương Mixamo. Giấy phép CC-BY ở trên là do tác giả đăng trên Sketchfab, điều khoản gốc của Ready Player Me chưa được kiểm chứng.
+- Đã chỉnh trong Blender: giữ nguyên hình khối và vật liệu, giữ clip `talk` gốc, thêm `idle`, `walk`, `run`, `sit` chuyển từ clip Rocketbox của game (`assets/rocketbox/animations`) sang khung Mixamo.
+
+## Quicksand — font menu Dream School
+
+- Nguồn: https://github.com/google/fonts/tree/main/ofl/quicksand (bản biến thiên `Quicksand[wght].ttf`, lấy ngày 2026-12-05).
+- Tác giả: The Quicksand Project Authors. Giấy phép: SIL Open Font License 1.1, bản gốc ở `assets/fonts/OFL-Quicksand.txt`.
+- SHA-256: `39c9b64223561f56aaff6062a6f04063c4fc86809ad6768722c06614d977e1cc`.
+- Dùng cho tiêu đề "DREAM SCHOOL" (độ đậm 700, vẽ vào SubViewport rồi cắt thành mảnh pha lê bằng `fractured_title.gdshader`) và chữ trong menu chính (600). Có đủ dấu tiếng Việt.

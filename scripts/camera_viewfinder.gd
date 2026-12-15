@@ -25,6 +25,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var view := get_viewport_rect().size
+	if world.player.camera_is_phone:
+		_draw_phone_app(view)
+		return
 	_draw_corners(Rect2(Vector2(MARGIN, MARGIN), view - Vector2(MARGIN, MARGIN) * 2), Vector2(view.x * 0.155, view.y * 0.25))
 	var focus := Rect2(view * Vector2(0.31, 0.32), view * Vector2(0.38, 0.345))
 	_draw_corners(focus, Vector2(view.x * 0.06, view.y * 0.1))
@@ -34,12 +37,58 @@ func _draw() -> void:
 	_draw_indicators(Vector2(view.x - MARGIN - 32, 96))
 	_draw_menu(Vector2(view.x - MARGIN - 32, view.y - 80))
 
-func _draw_corners(rect: Rect2, arm: Vector2) -> void:
+# Night 0: the phone's camera app, held sideways. Brandless, like the phone at home.
+const APP_BAR := Color(0, 0, 0, 0.55)
+const APP_YELLOW := Color(1.0, 0.83, 0.29)
+
+func _draw_phone_app(view: Vector2) -> void:
+	var font := get_theme_default_font()
+	var center := view / 2
+	draw_rect(Rect2(0, 0, 64, view.y), APP_BAR)
+	draw_rect(Rect2(view.x - 150, 0, 150, view.y), APP_BAR)
+	# Left: flash, HDR, timer, settings.
+	var bolt := Vector2(32, center.y - 150)
+	draw_colored_polygon(PackedVector2Array([bolt + Vector2(3, -12), bolt + Vector2(-7, 2), bolt + Vector2(0, 2), bolt + Vector2(-3, 12), bolt + Vector2(7, -2), bolt + Vector2(0, -2)]), INK)
+	draw_string(font, Vector2(16, center.y - 55), "HDR", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+	draw_arc(Vector2(32, center.y + 40), 10, 0, TAU, 24, INK, 1.5)
+	draw_line(Vector2(32, center.y + 40), Vector2(32, center.y + 33), INK, 1.5)
+	draw_line(Vector2(32, center.y + 40), Vector2(37, center.y + 40), INK, 1.5)
+	var gear := Vector2(32, center.y + 135)
+	draw_arc(gear, 6, 0, TAU, 16, INK, 1.5)
+	for i in 8:
+		var dir := Vector2.RIGHT.rotated(i * TAU / 8)
+		draw_line(gear + dir * 8, gear + dir * 12, INK, 2.5)
+	# Right: modes, the shutter, the last shot and the lens switch.
+	var column := view.x - 75
+	for mode in [["CHÂN DUNG", -150, INK], ["ẢNH", -112, APP_YELLOW], ["VIDEO", -74, INK]]:
+		var width := font.get_string_size(mode[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		draw_string(font, Vector2(column - width / 2, center.y + mode[1]), mode[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, mode[2])
+	draw_arc(Vector2(column, center.y), 37, 0, TAU, 48, INK, 3)
+	draw_circle(Vector2(column, center.y), 30, Color(1, 1, 1, 0.95))
+	draw_rect(Rect2(column - 22, center.y + 90, 44, 44), Color(0.25, 0.27, 0.3, 0.9))
+	draw_rect(Rect2(column - 22, center.y + 90, 44, 44), INK, false, 1.5)
+	var swap := Vector2(column, center.y + 190)
+	draw_arc(swap, 14, 0, TAU, 32, Color(1, 1, 1, 0.25), 28)
+	draw_arc(swap, 7, -0.4, PI - 0.4, 12, INK, 1.5)
+	draw_arc(swap, 7, PI - 0.4, TAU - 0.4, 12, INK, 1.5)
+	# Bottom centre: zoom stops, 1x chosen.
+	for stop in [[-52, ".5", false], [0, "1x", true], [52, "2", false]]:
+		var at := Vector2(center.x + stop[0], view.y - 58)
+		draw_circle(at, 21 if stop[2] else 16, Color(0, 0, 0, 0.5))
+		var width := font.get_string_size(stop[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		draw_string(font, at + Vector2(-width / 2, 5), stop[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, APP_YELLOW if stop[2] else INK)
+	# The focus square, with its exposure sun beside it.
+	_draw_corners(Rect2(center - Vector2(48, 48), Vector2(96, 96)), Vector2(18, 18), APP_YELLOW)
+	var sun := center + Vector2(64, 0)
+	draw_line(sun - Vector2(0, 30), sun + Vector2(0, 30), APP_YELLOW, 1.2)
+	draw_circle(sun, 5, APP_YELLOW)
+
+func _draw_corners(rect: Rect2, arm: Vector2, ink := INK) -> void:
 	var a := rect.position
 	var b := rect.end
 	for corner in [a, Vector2(b.x, a.y), Vector2(a.x, b.y), b]:
 		var dir := Vector2(1 if corner.x == a.x else -1, 1 if corner.y == a.y else -1)
-		draw_polyline(PackedVector2Array([corner + Vector2(arm.x * dir.x, 0), corner, corner + Vector2(0, arm.y * dir.y)]), INK, LINE)
+		draw_polyline(PackedVector2Array([corner + Vector2(arm.x * dir.x, 0), corner, corner + Vector2(0, arm.y * dir.y)]), ink, LINE)
 
 # Right-aligned row: [HD] [4K] 25FPS  battery 99%
 func _draw_indicators(right_top: Vector2) -> void:

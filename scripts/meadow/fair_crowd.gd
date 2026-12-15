@@ -41,34 +41,47 @@ var talk: Array[Dictionary] = []
 var walkers: Array[Dictionary] = []
 var shadow: ShaderMaterial
 var rng := RandomNumberGenerator.new()
+var adult := 0
 
 func build() -> void:
+	for step in build_steps():
+		step.call()
+
+# One group per step, in the same order (and so the same random draws) as build().
+func build_steps() -> Array[Callable]:
 	rng.seed = 707
-	var adult := 0
+	adult = 0
+	var steps: Array[Callable] = []
 	for g in range(GROUPS.size()):
-		var group: Dictionary = GROUPS[g]
-		var spots: Array = group.at
-		var middle := Vector3.ZERO
-		for spot: Vector3 in spots:
-			middle += spot
-		middle /= spots.size()
-		var members: Array[int] = []
-		for i in range(spots.size()):
-			var kid: bool = group.get("kids", false)
-			var look: String = KIDS[i % KIDS.size()] if kid else ADULTS[adult % ADULTS.size()]
-			if not kid:
-				adult += 1
-			var height := rng.randf_range(1.15, 1.3) if kid else rng.randf_range(1.58, 1.86)
-			var talking := not group.has("look") or i == 0
-			var body := _person(look, height, "talk" if talking else "idle")
-			body.position = spots[i]
-			var toward: Vector3 = group.get("look", middle)
-			if toward.distance_to(spots[i]) < 0.1:
-				toward = spots[(i + 1) % spots.size()]
-			var flat := Vector3(toward.x - spots[i].x, 0, toward.z - spots[i].z)
-			body.rotation.y = atan2(flat.x, flat.z)
-			members.append(people.size() - 1)
-		talk.append({"members": members, "lines": group.lines, "at": 0, "wait": rng.randf_range(0.5, 6.0), "speaking": -1, "left": 0.0})
+		steps.append(_group.bind(GROUPS[g]))
+	steps.append(_strollers)
+	return steps
+
+func _group(group: Dictionary) -> void:
+	var spots: Array = group.at
+	var middle := Vector3.ZERO
+	for spot: Vector3 in spots:
+		middle += spot
+	middle /= spots.size()
+	var members: Array[int] = []
+	for i in range(spots.size()):
+		var kid: bool = group.get("kids", false)
+		var look: String = KIDS[i % KIDS.size()] if kid else ADULTS[adult % ADULTS.size()]
+		if not kid:
+			adult += 1
+		var height := rng.randf_range(1.15, 1.3) if kid else rng.randf_range(1.58, 1.86)
+		var talking := not group.has("look") or i == 0
+		var body := _person(look, height, "talk" if talking else "idle")
+		body.position = spots[i]
+		var toward: Vector3 = group.get("look", middle)
+		if toward.distance_to(spots[i]) < 0.1:
+			toward = spots[(i + 1) % spots.size()]
+		var flat := Vector3(toward.x - spots[i].x, 0, toward.z - spots[i].z)
+		body.rotation.y = atan2(flat.x, flat.z)
+		members.append(people.size() - 1)
+	talk.append({"members": members, "lines": group.lines, "at": 0, "wait": rng.randf_range(0.5, 6.0), "speaking": -1, "left": 0.0})
+
+func _strollers() -> void:
 	for plan: Array in STROLLS:
 		var body := _person(ADULTS[adult % ADULTS.size()], rng.randf_range(1.6, 1.84), "walk")
 		adult += 1

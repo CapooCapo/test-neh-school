@@ -19,7 +19,14 @@ static func fresh() -> Dictionary:
 	return {"money": START_MONEY, "bag": [], "camera": true, "pawned": [], "boosts": 0, "heard_khai": false, "torch": false, "minutes": 420,
 		# Bảy Rô only remembers the last few games: enough to greet a returning player and go easier.
 		"caro_won": false, "caro_losses": 0, "caro_last_decisive": "",
-		"muoi_gio_known": false, "lockpick": false, "rope": false}
+		"muoi_gio_known": false, "lockpick": false, "rope": false,
+		# The Ship Siêu Siêu Tốc job: hired or not, shifts finished, dollars earned, best route efficiency (0..1).
+		"hired": false, "shifts": 0, "earned": 0, "best_efficiency": 0.0,
+		# Before the job: the board was read, the company is known (on the map), the interview minute (-1: none).
+		"job_board": false, "job_applied": false, "bar_applied": false, "bar_appt": -1, "bar_hired": false, "bar_shifts": 0, "bar_earned": 0, "bar_best": 0, "job_known": false, "job_appt": -1,
+		# The café calls its bartender in on busy days: the day number, the calls already made ("day:minute"),
+		# and an accepted call (turn up by this minute, -1: none; how many customers it brings).
+		"town_day": 1, "bar_called": [], "bar_call_until": -1, "bar_call_size": 0}
 
 # Mười Gió's goods are a task, not luggage: owning them never takes a bag slot by day.
 const BLACK_MARKET := [

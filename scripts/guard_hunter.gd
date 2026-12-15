@@ -53,6 +53,9 @@ const BLIND_SECONDS := 10.0
 const ESCAPE_GRACE := 2.0
 const MOUTH_PITCH := 0.12
 const FORGET_SECONDS := 45.0
+# A place searched within this many FORGET_SECONDS waits behind the ones not searched lately.
+const REVISIT_WINDOW := 3.0
+const REVISIT_PENALTY := 200.0
 const STRIDE := 0.78
 const RUN_STRIDE := 1.55
 const EYE := 1.6
@@ -70,7 +73,11 @@ var area_radius := 0.0
 var has_area := false
 var goal: Node3D
 var goal_is_spot := false
+# When each place was last searched, on `clock`.
 var checked := {}
+# Game seconds of the hunt so far: speeds up with Engine.time_scale and stops while the game is
+# held, unlike the wall clock, so a forgotten place comes back after FORGET_SECONDS of play.
+var clock := 0.0
 var last_seen := Vector3.ZERO
 var witnessed: Node3D
 var notice := 0.0
@@ -82,6 +89,10 @@ var door_clock := 0.0
 var stride_left := STRIDE
 var stuck_clock := 0.0
 var stuck_from := Vector3.ZERO
+# Times it has stood stuck on the way to the current goal; a place is given up only after
+# STUCK_TRIES, it was never reached so it has not been searched.
+var stuck_tries := 0
+const STUCK_TRIES := 3
 var shake := 0.0
 # Items he took off a student; returned at the shop for half price.
 var confiscated: Array[String] = []
@@ -118,7 +129,7 @@ const BOARD_REACH := 3.0
 var boarding: Node3D
 var board_time := 0.0
 var board_clock := 0.0
-var climbed_at := 0
+var climbed_at := 0.0
 var sidestep_dir := Vector3.ZERO
 # Dragging a fallen shelf out of a gap.
 var clearing: Node3D
@@ -389,7 +400,7 @@ func _in_area(point: Vector3) -> bool:
 	return absf(point.y - area.y) < 2.6 and Vector2(point.x - area.x, point.z - area.z).length() < area_radius
 
 func _fresh(place: Node3D) -> bool:
-	return Time.get_ticks_msec() - checked.get(place, -1000000.0) > FORGET_SECONDS * 1000.0 / Engine.time_scale
+	return clock - checked.get(place, -1000000.0) > FORGET_SECONDS
 
 # Nearest unchecked hiding place or classroom in the suspected area. Neither is chosen by
 # whether anyone is there; that would be cheating.
@@ -420,7 +431,17 @@ func _next_search() -> void:
 	goal = null
 	for place in places:
 		var target: Vector3 = place[0].approach_position() if place[1] else place[0].global_position
-		var distance: float = _walk_distance(global_position, target) * randf_range(0.9, 1.1)
+		var distance: float = _walk_distance(global_position, target)
+		# No path at all: the navigation map may be mid-swap (the hunt's own bake goes in as the
+		# night starts, and for a frame or two every query comes back empty). The straight line,
+		# made a little worse, still ranks it instead of dropping it.
+		if distance == INF:
+			distance = global_position.distance_to(target) * 1.5
+		distance *= randf_range(0.9, 1.1)
+		# Places not searched lately come first: once forgotten, a near locker would otherwise
+		# win over and over and the far one in the same area never get looked at.
+		if checked.has(place[0]) and clock - checked[place[0]] < FORGET_SECONDS * REVISIT_WINDOW:
+			distance += REVISIT_PENALTY
 		if distance < best:
 			best = distance
 			goal = place[0]
@@ -428,7 +449,9 @@ func _next_search() -> void:
 	# Nothing to open here: it still goes and looks, an empty corridor hides nobody.
 	if goal == null and has_area and not area_visited:
 		area_visited = true
-		area_mark.global_position = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, area)
+		var mark := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, area)
+		# A failed query answers the origin: then the area's own centre will do.
+		area_mark.global_position = mark if mark.distance_to(area) <= area_radius else area
 		goal = area_mark
 		goal_is_spot = false
 	if goal == null:
@@ -451,11 +474,13 @@ func _head_for(place: Node3D) -> void:
 	state = State.SWEEP
 	stuck_clock = 0.0
 	stuck_from = global_position
+	stuck_tries = 0
 	agent.target_position = place.approach_position() if goal_is_spot else place.global_position
 
 func _physics_process(delta: float) -> void:
 	if not world.simulation_active():
 		return
+	clock += delta
 	if cross_time > 0.0:
 		_cross(delta)
 		return
@@ -504,16 +529,19 @@ func _sweep(delta: float) -> void:
 		rotate_y(sin(wait * 3.0) * delta * 1.6)
 		model.move("idle", 1.0)
 		if wait <= 0.0:
-			checked[goal] = Time.get_ticks_msec()
+			checked[goal] = clock
 			_next_search()
 		return
 	_walk(CHASE_SPEED if certain else SEARCH_SPEED, delta)
 	stuck_clock += delta
 	if stuck_clock > 3.0:
 		if global_position.distance_to(stuck_from) < 0.6:
-			checked[goal] = Time.get_ticks_msec()
-			_next_search()
-			return
+			stuck_tries += 1
+			if stuck_tries >= STUCK_TRIES:
+				checked[goal] = clock
+				_next_search()
+				return
+			Steer.repath(agent)
 		stuck_clock = 0.0
 		stuck_from = global_position
 	if agent.is_navigation_finished():
@@ -534,7 +562,7 @@ func _listen(delta: float) -> void:
 	if wait > 0.0:
 		return
 	var hider: CharacterBody3D = goal.occupant
-	checked[goal] = Time.get_ticks_msec()
+	checked[goal] = clock
 	if hider != null and (certain or not hider.holding_breath):
 		certain = false
 		hider.end_hide()
@@ -767,7 +795,7 @@ func _on_link(details: Dictionary) -> void:
 func _climb(window: Node3D) -> void:
 	chase_time = 0.0
 	last_climbed = window
-	climbed_at = Time.get_ticks_msec()
+	climbed_at = clock
 	cross_from = global_position
 	cross_to = preload("res://scripts/kiting_course.gd").far_side(window, global_position)
 	cross_to.y = global_position.y
@@ -796,7 +824,7 @@ func _walk(speed: float, delta: float) -> void:
 	var direction := flat.normalized() if flat.length() > 0.05 else Vector3.ZERO
 	if direction != Vector3.ZERO and sidestep_time <= 0.0:
 		var window: Node3D = preload("res://scripts/kiting_course.gd").crossing_ahead(world, global_position, next)
-		if window != null and (window != last_climbed or Time.get_ticks_msec() - climbed_at > 1000):
+		if window != null and (window != last_climbed or clock - climbed_at > 1.0):
 			_climb(window)
 			return
 	if sidestep_time > 0.0:

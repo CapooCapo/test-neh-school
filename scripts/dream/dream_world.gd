@@ -560,8 +560,6 @@ func _hud() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and state != "leave":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
 		if state == "walk" and stage in ["board", "leap", "bridge2"]:
 			reset_boards()

@@ -6,14 +6,22 @@ const Batch := preload("res://scripts/town/mesh_batch.gd")
 const Houses := preload("res://scripts/town/town_houses.gd")
 const TEXTURE := "res://assets/polyhaven_town/textures/%s_%s.jpg"
 const SCHOOL_X := 262.0
+const BUS_ROUTE := preload("res://scripts/town/town_arrival.gd")
 # Plastic table sets at the size adults sit at; town_diners seats people on them.
 const CHAIR_SCALE := 0.85
 const CHAIR_OFFSET := 0.7
 const SEAT_HEIGHT := 0.38
 const TABLE_TOP := 0.66
+# Where the tea stall's two tables stand in its frame: either side of the counter, under the roof.
+const STALL_TABLE_X := 1.85
+const STALL_TABLE_IN := 3.0
 const TABLE_SIZE := 0.76
+# The box a plastic chair blocks, seat and back together.
+const CHAIR_SOLID := Vector3(0.48, 0.9, 0.48)
 # The model is about 197 units long and its nose points +Z; the game's forward is -Z.
 const SCOOTER_FRAME := Transform3D(Basis(Vector3(-0.0094, 0, 0), Vector3(0, 0.0094, 0), Vector3(0, 0, -0.0094)), Vector3.ZERO)
+# The scooter model's bounding box (metres, nose towards -Z), for keeping parked ones out of walls.
+const SCOOTER_BOX := AABB(Vector3(-0.3233, 0.0, -0.9658), Vector3(0.6466, 1.154, 1.8512))
 var scooter_mesh: Mesh
 var plan: RefCounted
 var batch := Batch.new()
@@ -23,6 +31,7 @@ var rng := RandomNumberGenerator.new()
 var solids: StaticBody3D
 var signs_root: Node3D
 var scatter := {}
+var street_scooters: Array[Transform3D] = []
 var triangles := 0
 # Every table set built: {"frame": table centre on the ground, "along": street direction, "inside": in a shop}.
 var tables: Array = []
@@ -199,7 +208,7 @@ func _road(road: Dictionary) -> void:
 				var low: float = plan.FIELD_LEVEL - 0.06
 				var ea: Vector2 = a + na * side * half
 				var eb: Vector2 = b + nb * side * half
-				batch.facing(Vector3.UP, "dirt", _flat(ea + na * side * 1.6, low), _flat(eb + nb * side * 1.6, low), _flat(eb, 0.0), _flat(ea, 0.0), Color(0.62, 0.60, 0.54))
+				batch.facing(Vector3.UP, "dirt", _flat(ea + na * side * plan.SHOULDER, low), _flat(eb + nb * side * plan.SHOULDER, low), _flat(eb, 0.0), _flat(ea, 0.0), Color(0.62, 0.60, 0.54))
 
 func _side(road: Dictionary, index: int) -> Vector2:
 	var tangent: Vector2 = road.tangents[index]
@@ -313,6 +322,8 @@ func _stall(lot: Dictionary, frame: Transform3D) -> void:
 	batch.box("steel", frame, Vector3(-0.4, 0.86, 1.7), Vector3(0.26, 0.34, 0.26))
 	_solid(frame, Vector3(0, 0.4, 1.7), Vector3(1.6, 0.8, 0.7))
 	batch.box("paint", frame, Vector3(0, 2.0, -0.28), Vector3(3.2, 0.42, 0.05), Color(0.92, 0.88, 0.76))
+	if lot.place.id == "stall":
+		_stall_seats(lot, frame)
 	var label := Label3D.new()
 	label.font = ThemeDB.fallback_font
 	label.text = lot.place.label.to_upper()
@@ -323,6 +334,17 @@ func _stall(lot: Dictionary, frame: Transform3D) -> void:
 	label.double_sided = false
 	label.transform = Transform3D(frame.basis * Basis(Vector3.UP, PI), frame * Vector3(0, 2.0, -0.32))
 	signs_root.add_child(label)
+
+# Bác Lực's tea stall has a table and four chairs under the roof on each side of the counter; town_diners
+# fills them now and then (tea drinkers, a game of chess). They are marked "stall" so the random fill
+# leaves them alone.
+func _stall_seats(lot: Dictionary, frame: Transform3D) -> void:
+	var along := Vector2(frame.basis.x.x, frame.basis.x.z)
+	for side in [-1.0, 1.0]:
+		var at: Vector3 = frame * Vector3(side * STALL_TABLE_X, 0.0, STALL_TABLE_IN)
+		var spot := Vector2(at.x, at.z)
+		_sidewalk_seats(spot, along, plan.ground(spot))
+		tables.back().stall = true
 
 func _market(lot: Dictionary, frame: Transform3D) -> void:
 	var place: Dictionary = lot.place
@@ -474,7 +496,7 @@ func _street_life(road: Dictionary) -> void:
 			for n in range(rng.randi_range(2, 6)):
 				var at: Vector2 = spot + along * (n * 0.82 - 1.5)
 				var tone := Color.from_hsv(rng.randf(), rng.randf_range(0.0, 0.5), rng.randf_range(0.35, 0.95))
-				_add_scatter("scooter", Transform3D(Basis(Vector3.UP, angle), _flat(at, y)), tone)
+				_park_scooter(at, angle, atan2(along.x, along.y), normal, y, tone)
 		elif roll < 0.72 and road.walk > 1.9:
 			_sidewalk_seats(spot, along, y)
 		elif roll < 0.9 and road.kind in ["main", "street"]:
@@ -487,6 +509,43 @@ func _street_life(road: Dictionary) -> void:
 			var size: float = {"pot": 3.0, "crate": 1.0, "box": 1.0, "meter": 1.0}[clutter]
 			for n in range(rng.randi_range(1, 3)):
 				_add_scatter(clutter, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), _flat(spot + along * n * 0.7 + normal * 0.9, y)))
+
+# A scooter at the kerb, nose to the wall as a row of them is parked. Where that would push it into the
+# wall (a narrow pavement) it is turned along the road and eased out; where nothing fits it is left out.
+func _park_scooter(at: Vector2, angle: float, along_angle: float, normal: Vector2, y: float, tone: Color) -> void:
+	for option in [[at, angle], [at, along_angle], [at - normal * 0.3, along_angle], [at - normal * 0.6, along_angle]]:
+		var transform := Transform3D(Basis(Vector3.UP, option[1]), _flat(option[0], y))
+		if scooter_clear(transform):
+			_add_scatter("scooter", transform, tone)
+			street_scooters.append(transform)
+			return
+
+# Whether a scooter standing at `transform` stays out of every building plot.
+func scooter_clear(transform: Transform3D) -> bool:
+	var box: AABB = SCOOTER_BOX.grow(0.08)
+	var foot: Array = []
+	for corner in [Vector2(box.position.x, box.position.z), Vector2(box.end.x, box.position.z), Vector2(box.end.x, box.end.z), Vector2(box.position.x, box.end.z)]:
+		var world_point: Vector3 = transform * Vector3(corner.x, 0, corner.y)
+		foot.append(Vector2(world_point.x, world_point.z))
+	var centre := Vector2(transform.origin.x, transform.origin.z)
+	var cell := Vector2i(floori(centre.x / 24.0), floori(centre.y / 24.0))
+	for cx in range(cell.x - 1, cell.x + 2):
+		for cy in range(cell.y - 1, cell.y + 2):
+			for lot in plan.lot_grid.get(Vector2i(cx, cy), []):
+				if _footprints_meet(foot, plan.corners(lot)):
+					return false
+	return true
+
+func _footprints_meet(first: Array, second: Array) -> bool:
+	for shape in [first, second]:
+		for i in range(4):
+			var edge: Vector2 = shape[(i + 1) % 4] - shape[i]
+			var axis := Vector2(-edge.y, edge.x).normalized()
+			var a: Vector2 = plan._span(first, axis)
+			var b: Vector2 = plan._span(second, axis)
+			if a.y <= b.x or b.y <= a.x:
+				return false
+	return true
 
 func _sidewalk_seats(spot: Vector2, along: Vector2, y: float, inside := false) -> void:
 	var colours := [Color(0.72, 0.10, 0.10), Color(0.12, 0.28, 0.62), Color(0.90, 0.72, 0.16)]
@@ -506,6 +565,10 @@ func _sidewalk_seats(spot: Vector2, along: Vector2, y: float, inside := false) -
 	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		batch.box("paint", frame, Vector3(corner.x, 0, corner.y) * (TABLE_SIZE * 0.5 - 0.05) + Vector3.UP * leg * 0.5, Vector3(0.05, leg, 0.05), colour)
 	tables.append({"frame": frame, "along": along, "inside": inside})
+	# Solid, so the player walks round the table and its chairs instead of through them.
+	_solid(frame, Vector3(0, TABLE_TOP * 0.5, 0), Vector3(TABLE_SIZE, TABLE_TOP, TABLE_SIZE))
+	for out in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		_solid(frame, out * CHAIR_OFFSET + Vector3.UP * CHAIR_SOLID.y * 0.5, CHAIR_SOLID)
 
 func _bake_scatter() -> void:
 	var folder := Node3D.new()
@@ -716,11 +779,34 @@ func _roadside() -> void:
 	var road: Dictionary = plan.road_named("Đường Đồng Muối")
 	for i in range(6, road.path.size() - 4, 7):
 		for side in [-1.0, 1.0]:
-			var at: Vector2 = road.path[i] + _side(road, i) * side * (road.width * 0.5 + rng.randf_range(3.5, 7.0))
-			if rng.randf() < 0.5:
-				_add_scatter("tree", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.3, 0.42)), _flat(at, plan.FIELD_LEVEL)))
-			else:
-				_add_scatter("tree", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.12, 0.2)), _flat(at, plan.FIELD_LEVEL)))
+			var offset: float = road.width * 0.5 + rng.randf_range(3.5, 7.0)
+			# Same draw order as before (offset, kind, turn, size), so the rest of the town comes out unchanged.
+			var big := rng.randf() < 0.5
+			var turn := Basis(Vector3.UP, rng.randf() * TAU)
+			var size := rng.randf_range(0.3, 0.42) if big else rng.randf_range(0.12, 0.2)
+			# The prologue bus drives this road, so no canopy may reach over its lane.
+			var at: Vector2 = road.path[i] + _side(road, i) * side * maxf(offset, _bus_clearance(size))
+			at = _clear_of_bus(at, size)
+			_add_scatter("tree", Transform3D(turn.scaled(Vector3.ONE * size), _flat(at, plan.FIELD_LEVEL)))
+
+# The prologue bus leaves the road along the school wall and over the field to join the salt road;
+# trees there are pushed back far enough that no branch reaches through its windows.
+func _clear_of_bus(at: Vector2, size: float) -> Vector2:
+	var lane: Array = BUS_ROUTE.LEAD_IN + [BUS_ROUTE.ROUTE[0][1]]
+	# Extra room on this lane: the rounded path cuts inside its corners.
+	var clearance := _bus_clearance(size) + 2.0
+	for i in range(lane.size() - 1):
+		var near := Geometry2D.get_closest_point_to_segment(at, lane[i], lane[i + 1])
+		if at.distance_to(near) < clearance:
+			var away: Vector2 = at - near
+			if away.length() < 0.01:
+				away = (lane[i + 1] - lane[i]).orthogonal()
+			at = near + away.normalized() * clearance
+	return at
+
+# Canopy radius (13.3 m at full size), plus the bus's half width, its keep-right offset and a margin.
+func _bus_clearance(size: float) -> float:
+	return 13.3 * size + 1.25 + 1.6 + 0.6
 
 func _edges() -> void:
 	for road in plan.roads:

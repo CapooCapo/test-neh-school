@@ -9,19 +9,7 @@ var materials := {}
 var material_ids := {}
 var adapted_meshes := {}
 var unit_box := BoxMesh.new()
-
-# Batches are split by kind so the game can still find furniture (2) among the runtime geometry.
-static func category_for(node: Node, school: Node) -> int:
-	var path := String(school.get_path_to(node))
-	if path.begins_with("Landscape/"):
-		return 3
-	if path.begins_with("Furniture/fountain/"):
-		return 4
-	if path.begins_with("Furniture/") or path.begins_with("HidingSpots/"):
-		return 2
-	if path.begins_with("Atmosphere/") or path.contains("TransparentWindow"):
-		return -1
-	return 1
+const RealmRules = preload("res://tools/batch_rules.gd")
 
 func canonical(mat: Material) -> Material:
 	if mat == null or not mat is StandardMaterial3D:
@@ -45,6 +33,19 @@ func cell_for(position: Vector3) -> Vector3i:
 func origin_for(cell: Vector3i) -> Vector3:
 	return Vector3(cell.x * CELL, cell.y * 3.9, cell.z * CELL)
 
+# Instancing groups by category; school_progression.gd clears room 103 by category 2 (furniture).
+static func category_for(node: Node, school: Node) -> int:
+	var path := String(school.get_path_to(node))
+	if path.begins_with("Landscape/"):
+		return 3
+	if path.begins_with("Furniture/fountain/"):
+		return 4
+	if path.begins_with("Furniture/") or path.begins_with("HidingSpots/"):
+		return 2
+	if path.begins_with("Atmosphere/") or path.contains("TransparentWindow"):
+		return -1 # fixture emission and window glass stay out of shared batches
+	return 1
+
 func dynamic(node: Node, school: Node) -> bool:
 	var path := String(school.get_path_to(node))
 	return path.begins_with("Player/") or path.begins_with("Architecture/ClassroomDoor") or path.begins_with("Campus/ServiceEntry/")
@@ -59,6 +60,7 @@ func optimize(school: Node3D) -> void:
 			continue
 		var mesh: Mesh = node.mesh
 		var transform: Transform3D = inverse * node.global_transform
+		# The spirit realm that moved furniture is gone (971f652): both transforms are the same.
 		var realm_transform: Transform3D = transform
 		var category: int = category_for(node, school)
 		if node.material_override is ShaderMaterial:

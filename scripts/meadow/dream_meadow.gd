@@ -16,6 +16,9 @@ extends Node3D
 # Nothing chases and nothing can be lost. Jumps are the dream's light, floating ones.
 # Assets: ASSETS.md, "Giấc mơ — đồng cỏ".
 signal brightened
+# GameShell waits for `built` while `building` (the loading screen, see _ready).
+signal built
+var building := true
 const Player := preload("res://scripts/dream/dream_player.gd")
 const SKY := preload("res://assets/materials/meadow_sky.gdshader")
 const GRASS := preload("res://assets/materials/meadow_grass.gdshader")
@@ -146,43 +149,44 @@ func _ready() -> void:
 	if not preview:
 		preload("res://scripts/game_progress.gd").mark("meadow")
 		_scaling()
-	_sky()
-	_ground()
-	_grass()
-	_light_shafts()
-	_tree_and_bed()
-	_flowers()
+	var steps: Array[Callable] = [_sky, _ground, _grass, _light_shafts, _tree_and_bed, _flowers]
 	if not preview:
 		fold = Fold.new()
 		fold.name = "LandFold"
 		add_child(fold)
-		fold.build(blade_mesh, GRASS_SHARE[quality], CLOSE_GRASS[quality])
-		fold.reached_fair.connect(func() -> void: _say("Khu vui chơi giữa đồng cỏ."))
-		fold.reached_house.connect(func() -> void: _say("Một ngôi nhà nhỏ."))
-		fold.wheel.ride_over.connect(_off_wheel)
-		fold.coaster.ride_over.connect(_off_wheel)
-		fold.coaster.flash.connect(func(strength: float) -> void: flash_rect.color.a = maxf(flash_rect.color.a, strength))
-		fold.coaster.shard_taken.connect(_on_shard)
-		fold.coaster.dream_changed.connect(_on_dream)
-		inside = Inside.new()
-		inside.name = "HouseInside"
-		add_child(inside)
-		inside.build(fold, blade_mesh, quality, GRASS_SHARE[quality])
-	_poles()
-	_bubbles()
-	_fish()
-	if preview:
-		# Only the dark meadow as it first opens, for the planet house's doorway to look into.
-		shown_bright = -1.0
-		_apply_brightness()
-		return
-	_sound()
-	_hud()
-	_make_player(Transform3D(Basis.IDENTITY, on_ground(START.x, START.z) + Vector3(0, 0.05, 0)), 0.08)
+		steps.append_array(fold.build_steps(blade_mesh, GRASS_SHARE[quality], CLOSE_GRASS[quality]))
+		steps.append_array([_connect_fold, _build_inside])
+	steps.append_array([_poles, _bubbles, _fish])
+	if not preview:
+		steps.append_array([_sound, _hud, _make_player.bind(Transform3D(Basis.IDENTITY, on_ground(START.x, START.z) + Vector3(0, 0.05, 0)), 0.08)])
+	# One step per frame behind the loading screen; with no loading screen (the preview meadow,
+	# tools) it all happens in this call, as before.
+	for i in range(steps.size()):
+		steps[i].call()
+		if GameShell.report_build(float(i + 1) / steps.size()):
+			await get_tree().process_frame
 	# Once everything that follows the light exists, set it all once.
 	shown_bright = -1.0
 	_apply_brightness()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not preview:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	building = false
+	built.emit()
+
+func _connect_fold() -> void:
+	fold.reached_fair.connect(func() -> void: _say("Khu vui chơi giữa đồng cỏ."))
+	fold.reached_house.connect(func() -> void: _say("Một ngôi nhà nhỏ."))
+	fold.wheel.ride_over.connect(_off_wheel)
+	fold.coaster.ride_over.connect(_off_wheel)
+	fold.coaster.flash.connect(func(strength: float) -> void: flash_rect.color.a = maxf(flash_rect.color.a, strength))
+	fold.coaster.shard_taken.connect(_on_shard)
+	fold.coaster.dream_changed.connect(_on_dream)
+
+func _build_inside() -> void:
+	inside = Inside.new()
+	inside.name = "HouseInside"
+	add_child(inside)
+	inside.build(fold, blade_mesh, quality, GRASS_SHARE[quality])
 
 # On the lightest setting draw the 3D at three quarters and let FSR scale it up.
 func _scaling() -> void:
@@ -869,8 +873,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed and state != "leave":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		if near_bed():
 			lie_down()

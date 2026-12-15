@@ -89,8 +89,7 @@ func fixture(pos: Vector3, powered := false) -> void:
 	if not powered:
 		light.set_meta("flicker", true)
 
-# Realistic Poly Haven (CC0) replacements. Pivot names keep the desk/chair prefix
-# because realm_prop_rules.gd picks which furniture floats by that prefix.
+# Realistic Poly Haven (CC0) replacements.
 const REALISTIC_PROPS := {
 	"desk": "SchoolDesk_01",
 	"chair": "SchoolChair_01",
@@ -424,6 +423,7 @@ func build() -> void:
 	elevation = 0.0
 	build_stairwell()
 	build_service_storage()
+	build_sealed_room()
 	build_campus()
 	preload("res://tools/perimeter_builder.gd").build(school)
 	school.set_meta("room_catalog", room_catalog)
@@ -475,6 +475,7 @@ const ROOM_TITLES := {
 	"lab": "PHÒNG THÍ NGHIỆM", "staff": "PHÒNG GIÁO VIÊN", "infirmary": "PHÒNG Y TẾ",
 	"art": "PHÒNG MỸ THUẬT", "music": "PHÒNG ÂM NHẠC", "lecture": "PHÒNG ĐA NĂNG",
 	"club": "PHÒNG CÂU LẠC BỘ", "archive": "PHÒNG LƯU TRỮ", "storage": "KHO THIẾT BỊ",
+	"principal": "PHÒNG HIỆU TRƯỞNG",
 	"restroom": "NHÀ VỆ SINH"
 }
 
@@ -582,6 +583,20 @@ func furnish_room(x: float, z: float, width: float, depth: float, number: int, k
 			prop("bookcaseOpen", Vector3(left + 1.5, 0, front + 1.3), 2.1)
 			prop("coatRackStanding", Vector3(right - 1.2, 0, front + 1.4), 1.8)
 			prop("bench", Vector3(x, 0, z + depth * 0.5 - 2.5), 0.85)
+		"principal":
+			# One big desk facing the door, the visitors' chairs before it, closed cabinets behind.
+			prop("deskTeacher", Vector3(x, 0, front + 3.0), 0.79, PI)
+			prop("chairDesk", Vector3(x, 0, front + 2.1), 0.95, PI)
+			for side in [-1, 1]:
+				prop("chair", Vector3(x + side * 0.8, 0, front + 4.3), 0.95)
+				prop("bookcaseClosedWide", Vector3(x + side * 3.2, 0, front + 0.45), 2.0)
+			prop("bookcaseOpen", Vector3(left + 0.6, 0, z + 1.5), 2.1, PI / 2)
+			for offset in [-0.2, 0.0, 0.2]:
+				prop("books", Vector3(left + 0.6, 1.35, z + 1.5 + offset), 0.35, PI / 2, false)
+			prop("bench", Vector3(right - 1.0, 0, z + 1.0), 0.85, -PI / 2)
+			prop("coatRackStanding", Vector3(right - 1.2, 0, front + 1.2), 1.8)
+			box(architecture, "PrincipalPlaque", Vector3(x, 2.3, front + 0.18), Vector3(2.6, 0.5, 0.05), trim_mat, false)
+			sign_text(architecture, "HIỆU TRƯỞNG", Vector3(x, 2.3, front + 0.22), 0, 26, Color(0.85, 0.78, 0.57))
 		"infirmary":
 			for row in range(3):
 				var p := Vector3(left + 3.0, 0, front + 3 + row * 4.5)
@@ -647,17 +662,92 @@ func furnish_restroom(x: float, z: float, width: float, depth: float) -> void:
 		prop_model("res://assets/home/toilet.glb", "Toilet", Vector3(right - 0.45, 0, pz), 0.78, -PI / 2)
 		sign_text(architecture, str(i + 1), Vector3(right - stall_depth - 0.03, 1.75, pz), -PI / 2, 22, Color(0.85, 0.88, 0.86))
 	box(architecture, "StallHeaderRail", Vector3(right - stall_depth, 2.0, first + stall_width * 3), Vector3(0.06, 0.06, stall_width * 6), dark_mat, false)
-	# Washbasins on a tiled counter along the west wall, under where the mirror hangs.
-	var counter := material(Color(0.70, 0.72, 0.70))
-	counter.roughness = 0.3
-	box(architecture, "BasinCounter", Vector3(left + 0.42, 0.82, z + 1.2), Vector3(0.62, 0.08, 6.4), counter)
-	box(architecture, "BasinCounterFront", Vector3(left + 0.70, 0.55, z + 1.2), Vector3(0.05, 0.5, 6.4), wall_tiles, false)
-	for i in range(4):
-		var bz: float = z + 1.2 + (i - 1.5) * 1.5
-		prop_model("res://assets/home/basin.glb", "Basin", Vector3(left + 0.40, 0.86, bz), 0.22, PI / 2, false)
-		box(furniture, "Faucet", Vector3(left + 0.18, 1.02, bz), Vector3(0.05, 0.2, 0.05), material(Color(0.7, 0.72, 0.74)), false)
-		box(furniture, "FaucetSpout", Vector3(left + 0.26, 1.10, bz), Vector3(0.16, 0.035, 0.035), material(Color(0.7, 0.72, 0.74)), false)
+	furnish_washbasins(left, z + 1.2, wall_tiles)
 	sign_text(architecture, "GIỮ GÌN VỆ SINH CHUNG", Vector3(x, 2.35, back - 0.2), PI, 22, Color(0.30, 0.42, 0.44))
+
+# Four washbasins on a concrete counter along the west wall, the kind every Vietnamese school
+# has: a tiled slab on tiled piers, ceramic bowls set into it, lever taps and grey PVC traps
+# underneath. The counter is built round the bowl openings so the bowls show real depth.
+# restroom_scene.gd hangs the mirrors over these basins and sprays water from the third tap.
+func furnish_washbasins(left: float, cz: float, wall_tiles: Material) -> void:
+	const TOP := 0.86
+	const HOLE_X := 0.45 # bowl centre, from the wall
+	const HX := 0.16
+	const HZ := 0.23
+	const HALF := 3.2
+	var slab := material(Color(0.70, 0.72, 0.70))
+	slab.roughness = 0.3
+	var ceramic := material(Color(0.93, 0.94, 0.92))
+	ceramic.roughness = 0.12
+	var bowl_glaze := ceramic.duplicate() as StandardMaterial3D
+	bowl_glaze.cull_mode = BaseMaterial3D.CULL_DISABLED # the bowl is seen from inside
+	# The torch shadow map is too coarse for the counter lip: it cuts a jagged band into the bowl.
+	bowl_glaze.disable_receive_shadows = true
+	var chrome := material(Color(0.78, 0.80, 0.82))
+	chrome.metallic = 0.9
+	chrome.roughness = 0.22
+	var pvc := material(Color(0.55, 0.57, 0.58))
+	pvc.roughness = 0.6
+	var dark := material(Color(0.12, 0.13, 0.13))
+	var bowl := CylinderMesh.new()
+	bowl.top_radius = 1.0
+	bowl.bottom_radius = 0.5
+	bowl.height = 1.0
+	bowl.cap_top = false
+	bowl.radial_segments = 24
+	bowl.rings = 1
+	var rod := CylinderMesh.new()
+	rod.top_radius = 1.0
+	rod.bottom_radius = 1.0
+	rod.height = 1.0
+	rod.radial_segments = 12
+	rod.rings = 1
+	var across := Basis(Vector3.BACK, -PI / 2) # a rod lying along +x, away from the wall
+	var x := func(offset: float) -> float: return left + offset
+	var basins: Array[float] = []
+	for i in range(4): basins.append(cz + (i - 1.5) * 1.5)
+	# Slab: full-length strips behind and in front of the bowls, filled in between them.
+	box(architecture, "BasinCounter", Vector3(x.call(0.205), TOP - 0.04, cz), Vector3(0.17, 0.08, HALF * 2), slab)
+	box(architecture, "BasinCounter", Vector3(x.call(0.665), TOP - 0.04, cz), Vector3(0.11, 0.08, HALF * 2), slab)
+	var from := cz - HALF
+	for bz in basins + [cz + HALF + HZ]:
+		var to: float = bz - HZ
+		box(architecture, "BasinCounter", Vector3(x.call(HOLE_X), TOP - 0.04, (from + to) * 0.5), Vector3(HX * 2, 0.08, to - from), slab)
+		from = bz + HZ
+	box(architecture, "BasinCounterApron", Vector3(x.call(0.735), TOP - 0.07, cz), Vector3(0.03, 0.14, HALF * 2), wall_tiles, false)
+	for pz in [cz - HALF + 0.08, cz + HALF - 0.08, basins[0] + 0.75, basins[1] + 0.75, basins[2] + 0.75]:
+		box(architecture, "BasinPier", Vector3(x.call(0.40), (TOP - 0.08) * 0.5, pz), Vector3(0.52, TOP - 0.08, 0.12), wall_tiles, false)
+	for i in range(basins.size()):
+		var bz := basins[i]
+		# Bowl, its glazed lip and the drain.
+		shaped(furniture, "Basin", bowl, bowl_glaze, Vector3(x.call(HOLE_X), TOP - 0.08, bz), Basis.from_scale(Vector3(0.25, 0.16, 0.34)))
+		for side in [-1, 1]:
+			box(furniture, "BasinRim", Vector3(x.call(HOLE_X + side * (HX + 0.015)), TOP + 0.006, bz), Vector3(0.03, 0.012, HZ * 2 + 0.06), ceramic, false)
+			box(furniture, "BasinRim", Vector3(x.call(HOLE_X), TOP + 0.006, bz + side * (HZ + 0.015)), Vector3(HX * 2, 0.012, 0.03), ceramic, false)
+		shaped(furniture, "BasinDrain", rod, dark, Vector3(x.call(HOLE_X), TOP - 0.157, bz), Basis.from_scale(Vector3(0.025, 0.004, 0.025)))
+		# Lever tap on the back strip; its spout ends over the bowl.
+		shaped(furniture, "FaucetBase", rod, chrome, Vector3(x.call(0.20), TOP + 0.015, bz), Basis.from_scale(Vector3(0.028, 0.03, 0.028)))
+		shaped(furniture, "Faucet", rod, chrome, Vector3(x.call(0.20), TOP + 0.11, bz), Basis.from_scale(Vector3(0.017, 0.16, 0.017)))
+		shaped(furniture, "FaucetSpout", rod, chrome, Vector3(x.call(0.275), TOP + 0.175, bz), across * Basis.from_scale(Vector3(0.012, 0.15, 0.012)))
+		shaped(furniture, "FaucetNozzle", rod, chrome, Vector3(x.call(0.34), TOP + 0.16, bz), Basis.from_scale(Vector3(0.014, 0.03, 0.014)))
+		shaped(furniture, "FaucetLever", rod, chrome, Vector3(x.call(0.17), TOP + 0.20, bz), Basis(Vector3.BACK, PI / 2 + 0.3) * Basis.from_scale(Vector3(0.008, 0.07, 0.008)))
+		# Under the counter: drain pipe and trap into the wall, the supply valve and its hose.
+		shaped(furniture, "BasinDrainPipe", rod, pvc, Vector3(x.call(HOLE_X), TOP - 0.28, bz), Basis.from_scale(Vector3(0.022, 0.24, 0.022)))
+		shaped(furniture, "BasinTrap", rod, pvc, Vector3(x.call(0.30), TOP - 0.40, bz), across * Basis.from_scale(Vector3(0.022, 0.30, 0.022)))
+		shaped(furniture, "BasinTrapCollar", rod, pvc, Vector3(x.call(0.165), TOP - 0.40, bz), across * Basis.from_scale(Vector3(0.036, 0.02, 0.036)))
+		shaped(furniture, "AngleValve", rod, chrome, Vector3(x.call(0.185), TOP - 0.24, bz - 0.12), across * Basis.from_scale(Vector3(0.014, 0.06, 0.014)))
+		shaped(furniture, "SupplyHose", rod, chrome, Vector3(x.call(0.21), TOP - 0.16, bz - 0.12), Basis.from_scale(Vector3(0.006, 0.16, 0.006)))
+	# Soap left on the counter by the two end basins.
+	box(furniture, "Soap", Vector3(x.call(0.21), TOP + 0.0125, basins[0] + 0.34), Vector3(0.06, 0.025, 0.09), material(Color(0.62, 0.80, 0.62)), false)
+	box(furniture, "Soap", Vector3(x.call(0.21), TOP + 0.0125, basins[3] - 0.34), Vector3(0.06, 0.025, 0.09), material(Color(0.92, 0.72, 0.76)), false)
+
+func shaped(parent: Node, label: String, mesh: Mesh, mat: Material, pos: Vector3, basis: Basis) -> Node3D:
+	var node := MeshInstance3D.new()
+	add(parent, node, label)
+	node.mesh = mesh
+	node.material_override = mat
+	node.transform = Transform3D(basis, pos + Vector3(0, elevation, 0))
+	return node
 
 func prop_model(path: String, label: String, pos: Vector3, height: float, yaw := 0.0, solid := true) -> Node3D:
 	var pivot := Node3D.new()
@@ -771,7 +861,7 @@ func build_annex(floor_number: int) -> void:
 	floor_area(Vector2(0, -40.5), Vector2(64, 3))
 	box(architecture, "AnnexLowCeiling", Vector3(0, 3.05, -40.5), Vector3(64, 0.18, 3), wall_mat)
 	var kinds: Array = [
-		["library", "classroom", "lab", "staff", "infirmary"],
+		["library", "classroom", "lab", "principal", "infirmary"],
 		["computer", "classroom", "art", "archive", "classroom"],
 		["lecture", "classroom", "music", "club", "storage"]][floor_number - 1]
 	for index in range(5):
@@ -810,7 +900,16 @@ func build_link(side: int, floor_number: int) -> void:
 	wall(Vector3(side * 39.5, 1.8, 8), Vector3(3.25, 3.6, 0.25))
 	window_wall_z(-39, side * 35, 6)
 	# East stops short: the stair block's own wall carries on from here.
-	wall(Vector3(side * 36.5 if side < 0 else 34.15, 1.8, -42), Vector3(9 if side < 0 else 4.3, 3.6, 0.25))
+	if side < 0 and floor_number == 1:
+		# A doorway into the sealed room (build_sealed_room). The cement and whatever hides it
+		# are laid at runtime by sealed_room.gd, which also breaks them.
+		var jamb_w := SEALED_DOOR.x - DOOR_OPENING * 0.5
+		var jamb_e := SEALED_DOOR.x + DOOR_OPENING * 0.5
+		wall(Vector3((-41.0 + jamb_w) * 0.5, 1.8, -42), Vector3(jamb_w + 41.0, 3.6, 0.25))
+		wall(Vector3((jamb_e - 32.0) * 0.5, 1.8, -42), Vector3(-32.0 - jamb_e, 3.6, 0.25))
+		box(architecture, "SealedDoorHeader", Vector3(SEALED_DOOR.x, 3.15, -42), Vector3(DOOR_OPENING, 0.9, 0.25), wall_mat)
+	else:
+		wall(Vector3(side * 36.5 if side < 0 else 34.15, 1.8, -42), Vector3(9 if side < 0 else 4.3, 3.6, 0.25))
 	if floor_number == 1:
 		for z in [-41.8, -39.2]:
 			wall(Vector3(side * 41, 1.8, z), Vector3(0.25, 3.6, 0.4))
@@ -891,6 +990,66 @@ func build_service_storage() -> void:
 	prop("deskTeacher", Vector3(-45, 0, -56), 0.79)
 	sign_text(architecture, "NHÀ KHO / THIẾT BỊ TRƯỜNG", Vector3(-45, 3.15, -46.8), 0, 24)
 	box(campus, "StorageRoof", Vector3(-45, 3.95, -53), Vector3(12.5, 0.20, 12.5), dark_mat)
+
+# A small room squeezed between the service storage and the library, its only door opening off
+# the west link's stub of corridor. Its contents (the safe) are runtime too.
+const SEALED_DOOR := Vector2(-34, -42)
+const SEALED_ROOM := Rect2(-36, -50, 4, 8)
+
+func build_sealed_room() -> void:
+	var center := SEALED_ROOM.get_center()
+	floor_area(center, SEALED_ROOM.size)
+	wall(Vector3(SEALED_ROOM.position.x, 1.8, center.y), Vector3(0.25, 3.6, SEALED_ROOM.size.y))
+	wall(Vector3(center.x, 1.8, SEALED_ROOM.position.y), Vector3(SEALED_ROOM.size.x, 3.6, 0.25))
+	box(campus, "SealedRoomRoof", Vector3(center.x - 0.1, 3.7, center.y), Vector3(SEALED_ROOM.size.x + 0.4, 0.2, SEALED_ROOM.size.y + 0.2), dark_mat)
+	box(campus, "SealedRoomEaves", Vector3(SEALED_ROOM.position.x - 0.15, 1.8, center.y), Vector3(0.05, 3.6, SEALED_ROOM.size.y), exterior_mat, false)
+	box(campus, "SealedRoomEaves", Vector3(center.x, 1.8, SEALED_ROOM.position.y - 0.15), Vector3(SEALED_ROOM.size.x + 0.3, 3.6, 0.05), exterior_mat, false)
+	prop("cardboardBoxClosed", Vector3(-35.2, 0, -49.1), 0.7, 0.3)
+	prop("cardboardBoxClosed", Vector3(-35.3, 0.7, -49.0), 0.5, 1.1, false)
+	prop("table", Vector3(-32.8, 0, -47.5), 0.75, PI / 2)
+	fixture(Vector3(center.x, 3.48, center.y), false)
+
+# A garden shed in the back yard behind the library: the tools for the cement. Door on the south
+# face, toward the school; one window on the east face, where the guard's torch comes through.
+const SHED := Rect2(-20.5, -72.5, 5, 4)
+const SHED_HEIGHT := 2.6
+const SHED_DOOR_X := -18.0
+const SHED_DOOR_WIDTH := 1.1
+
+func build_garden_shed() -> void:
+	var plank := material(Color(0.36, 0.27, 0.18))
+	var west := SHED.position.x
+	var east := SHED.end.x
+	var north := SHED.position.y
+	var south := SHED.end.y
+	var mid := SHED.get_center()
+	var h := SHED_HEIGHT
+	box(campus, "ShedFloor", Vector3(mid.x, 0.03, mid.y), Vector3(SHED.size.x, 0.06, SHED.size.y), wood_mat, false)
+	box(campus, "ShedWall", Vector3(mid.x, h * 0.5, north), Vector3(SHED.size.x, h, 0.12), plank)
+	box(campus, "ShedWall", Vector3(west, h * 0.5, mid.y), Vector3(0.12, h, SHED.size.y), plank)
+	# East wall with a window 1.2 m wide, 1.1 to 1.9 m up.
+	var win_n := mid.y - 0.6
+	var win_s := mid.y + 0.6
+	box(campus, "ShedWall", Vector3(east, h * 0.5, (north + win_n) * 0.5), Vector3(0.12, h, win_n - north), plank)
+	box(campus, "ShedWall", Vector3(east, h * 0.5, (win_s + south) * 0.5), Vector3(0.12, h, south - win_s), plank)
+	box(campus, "ShedWall", Vector3(east, 0.55, mid.y), Vector3(0.12, 1.1, 1.2), plank)
+	box(campus, "ShedWall", Vector3(east, (1.9 + h) * 0.5, mid.y), Vector3(0.12, h - 1.9, 1.2), plank)
+	box(campus, "ShedWindowSill", Vector3(east + 0.05, 1.08, mid.y), Vector3(0.2, 0.05, 1.3), wood_mat, false)
+	# South wall around the doorway; the door leaf is runtime (garden_shed.gd swings it).
+	var door_w := SHED_DOOR_X - SHED_DOOR_WIDTH * 0.5
+	var door_e := SHED_DOOR_X + SHED_DOOR_WIDTH * 0.5
+	box(campus, "ShedWall", Vector3((west + door_w) * 0.5, h * 0.5, south), Vector3(door_w - west, h, 0.12), plank)
+	box(campus, "ShedWall", Vector3((door_e + east) * 0.5, h * 0.5, south), Vector3(east - door_e, h, 0.12), plank)
+	box(campus, "ShedWall", Vector3(SHED_DOOR_X, (2.15 + h) * 0.5, south), Vector3(SHED_DOOR_WIDTH, h - 2.15, 0.12), plank)
+	box(campus, "ShedRoof", Vector3(mid.x, h + 0.05, mid.y), Vector3(SHED.size.x + 0.5, 0.1, SHED.size.y + 0.6), dark_mat)
+	# Shelves of boxes on the west wall and a rack on the north wall for long tools.
+	for y in [0.9, 1.6]:
+		box(campus, "ShedShelf", Vector3(west + 0.3, y, mid.y + 0.5), Vector3(0.45, 0.04, 2.0), wood_mat, false)
+	prop("cardboardBoxClosed", Vector3(west + 0.3, 0.92, mid.y + 0.1), 0.38, 0.2, false)
+	prop("cardboardBoxClosed", Vector3(west + 0.3, 1.62, mid.y + 0.9), 0.32, 1.0, false)
+	prop("cardboardBoxClosed", Vector3(west + 0.4, 0.06, mid.y + 1.2), 0.5, 0.4)
+	box(campus, "ShedToolRack", Vector3(mid.x + 0.6, 1.5, north + 0.1), Vector3(1.8, 0.08, 0.08), wood_mat, false)
+	box(campus, "ShedPath", Vector3(SHED_DOOR_X, -0.014, south + 3.0), Vector3(1.2, 0.048, 6.0), floor_mat, false)
 
 func stair_floor(center: Vector2, dimensions: Vector2, height: float) -> void:
 	box(architecture, "StairLanding", Vector3(center.x, height - 0.10, center.y), Vector3(dimensions.x, 0.20, dimensions.y), floor_mat)
@@ -1027,6 +1186,7 @@ func build_campus() -> void:
 		prop("stone_largeC", Vector3(-45 + cos(angle) * 4.5, 0, 43 + sin(angle) * 4), 0.6, angle, false, true)
 	build_sports_court()
 	build_rear_grounds()
+	build_garden_shed()
 	build_rooftop()
 	# Roof pieces leave a real opening over the stair flights.
 	for side in [-1, 1]:

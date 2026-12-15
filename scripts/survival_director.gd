@@ -256,7 +256,11 @@ func _physics_process(delta: float) -> void:
 		# Fear rises while the guard is close on your trail.
 		fear_pressure = 12.0 * world.threat
 	world.player.fear = clampf(world.player.fear + (fear_pressure - (7.0 if world.player.is_hidden() else 4.0)) * delta, 0, 100)
-	world.player.tick_survival(delta, Input.is_physical_key_pressed(KEY_SPACE))
+	# Hidden with a working mic: silence is the held breath. Otherwise SPACE, as before.
+	if world.player.is_hidden():
+		GameShell.mic.want()
+	var by_mic: bool = world.player.is_hidden() and GameShell.mic.active()
+	world.player.tick_survival(delta, GameShell.mic.quiet() if by_mic else Input.is_physical_key_pressed(KEY_SPACE), by_mic)
 	if world.player.fear > 25 and not world.player.holding_breath:
 		if not breathing_audio.playing:
 			breathing_audio.play()

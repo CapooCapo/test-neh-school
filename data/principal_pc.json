@@ -1,0 +1,90 @@
+{
+  "_ghi_chu": "Máy tính trên bàn hiệu trưởng (scripts/cement/principal_pc.gd). Sửa chữ ở đây, không cần đụng code. Thư mục: {\"name\", \"type\": \"folder\", \"items\": [...]}. Tệp: {\"name\", \"type\": \"text\" | \"doc\" | \"sheet\" | \"file\", \"size\", \"text\"} (\"text\" hiện ra khi mở tệp). Ảnh trong thùng rác: mỗi mục trong \"photos\" là một ảnh, \"look\" là người mẫu Rocketbox (assets/rocketbox/townsfolk). Thẻ trên trang web lấy ảnh theo \"photo\" (số thứ tự trong \"photos\", từ 0).",
+  "clock": "23:47",
+  "date": "",
+  "user": "[Tên tài khoản · chờ nội dung]",
+  "icons": {
+    "computer": "Máy tính",
+    "documents": "Tài liệu",
+    "trash": "Thùng rác",
+    "browser": "Yà Hú"
+  },
+  "drives": [
+    {
+      "name": "Ổ C:",
+      "label": "Hệ thống",
+      "used": 0.71,
+      "free": "8,4 GB trống / 29,2 GB",
+      "items": [
+        {"name": "Chương trình", "type": "folder", "items": [
+          {"name": "Văn phòng", "type": "folder", "items": []},
+          {"name": "Kế toán", "type": "folder", "items": []},
+          {"name": "Yà Hú", "type": "folder", "items": []}
+        ]},
+        {"name": "Hệ điều hành", "type": "folder", "items": []},
+        {"name": "Người dùng", "type": "folder", "items": [
+          {"name": "Chung", "type": "folder", "items": []}
+        ]},
+        {"name": "nhatky_khoidong.txt", "type": "text", "size": "2 KB", "text": "[Tệp hệ thống · chờ nội dung]"}
+      ]
+    },
+    {
+      "name": "Ổ D:",
+      "label": "Dữ liệu",
+      "used": 0.38,
+      "free": "61,9 GB trống / 100 GB",
+      "items": [
+        {"name": "Hồ sơ trường", "type": "folder", "items": [
+          {"name": "Kế hoạch năm học.doc", "type": "doc", "size": "48 KB", "text": "[Nội dung tài liệu · chờ nội dung]"},
+          {"name": "Danh sách giáo viên.xls", "type": "sheet", "size": "31 KB", "text": "[Nội dung bảng tính · chờ nội dung]"}
+        ]},
+        {"name": "Ảnh hoạt động", "type": "folder", "items": []},
+        {"name": "Sao lưu", "type": "folder", "items": []},
+        {"name": "ghichu.txt", "type": "text", "size": "1 KB", "text": "[Ghi chú · chờ nội dung]"}
+      ]
+    }
+  ],
+  "documents": [
+    {"name": "Công văn", "type": "folder", "items": [
+      {"name": "Công văn 01.doc", "type": "doc", "size": "26 KB", "text": "[Nội dung công văn · chờ nội dung]"}
+    ]},
+    {"name": "Báo cáo", "type": "folder", "items": [
+      {"name": "Báo cáo 01.doc", "type": "doc", "size": "52 KB", "text": "[Nội dung báo cáo · chờ nội dung]"}
+    ]},
+    {"name": "Thu chi.xls", "type": "sheet", "size": "44 KB", "text": "[Nội dung bảng tính · chờ nội dung]"},
+    {"name": "Lịch họp.txt", "type": "text", "size": "1 KB", "text": "[Ghi chú · chờ nội dung]"}
+  ],
+  "trash": [
+    {"name": "Tài liệu cũ.doc", "type": "doc", "size": "18 KB", "text": "[Nội dung tài liệu · chờ nội dung]"}
+  ],
+  "photos": [
+    {"name": "IMG_0412.jpg", "size": "1,4 MB", "look": "Female_Adult_05"},
+    {"name": "IMG_0415.jpg", "size": "1,3 MB", "look": "Male_Adult_01"},
+    {"name": "IMG_0419.jpg", "size": "1,5 MB", "look": "Female_Adult_11"},
+    {"name": "IMG_0423.jpg", "size": "1,2 MB", "look": "Male_Adult_06"},
+    {"name": "IMG_0427.jpg", "size": "1,4 MB", "look": "Female_Adult_02"},
+    {"name": "IMG_0431.jpg", "size": "1,3 MB", "look": "Male_Adult_14"}
+  ],
+  "browser": {
+    "tabs": ["[Tiêu đề trang · chờ nội dung]", "Thẻ mới"],
+    "address": "http://k7xq2mvz4rtb9wle.onion/ho-so",
+    "warning": "Không bảo mật",
+    "page": {
+      "title": "[Tiêu đề trang · chờ nội dung]",
+      "subtitle": "[Dòng giới thiệu · chờ nội dung]",
+      "menu": ["[Mục 1]", "[Mục 2]", "[Mục 3]", "[Mục 4]"],
+      "notice": "[Thông báo · chờ nội dung]",
+      "section": "[Tên mục · chờ nội dung]",
+      "listings": [
+        {"title": "Hồ sơ 01 · [chờ nội dung]", "caption": "[chờ nội dung]", "photo": 0},
+        {"title": "Hồ sơ 02 · [chờ nội dung]", "caption": "[chờ nội dung]", "photo": 1},
+        {"title": "Hồ sơ 03 · [chờ nội dung]", "caption": "[chờ nội dung]", "photo": 2},
+        {"title": "Hồ sơ 04 · [chờ nội dung]", "caption": "[chờ nội dung]", "photo": 3},
+        {"title": "Hồ sơ 05 · [chờ nội dung]", "caption": "[chờ nội dung]", "photo": 4},
+        {"title": "Hồ sơ 06 · [chờ nội dung]", "caption": "[chờ nội dung]", "photo": 5}
+      ],
+      "button": "[Nút · chờ nội dung]",
+      "footer": "[Chân trang · chờ nội dung]"
+    }
+  }
+}

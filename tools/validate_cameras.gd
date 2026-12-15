@@ -1,0 +1,206 @@
+extends SceneTree
+# Night 2's cameras: what a camera sees, the radio call that sends the patrolling guard, the camera
+# room's guard drawn out by a can or the alarm clock and back to his chair, the main switch (15
+# game minutes), the server hacked or smashed (for good, saved), the cans in the bag through a
+# save and a restore.
+# godot --headless --path . --fixed-fps 60 --script tools/validate_cameras.gd
+const CameraSystem := preload("res://scripts/cement/camera_system.gd")
+var failures := 0
+var checks := 0
+
+func _initialize() -> void:
+	preload("res://scripts/game_progress.gd").recording = false
+	call_deferred("run")
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+	print(("PASS / " if ok else "FAIL / ") + label)
+
+func frames(count: int) -> void:
+	for i in range(count):
+		await physics_frame
+
+func face(player: CharacterBody3D, at: Vector3) -> void:
+	var flat := at - player.global_position
+	player.rotation.y = atan2(-flat.x, -flat.z)
+	player.camera.rotation = Vector3(atan2(at.y - player.camera.global_position.y, Vector2(flat.x, flat.z).length()), 0, 0)
+
+func hold_e(down: bool) -> void:
+	var key := InputEventKey.new()
+	key.keycode = KEY_E
+	key.physical_keycode = KEY_E
+	key.pressed = down
+	Input.parse_input_event(key)
+
+func run() -> void:
+	set_meta("cement_night", true)
+	var school: Node3D = load("res://scenes/school_runtime.tscn").instantiate()
+	root.add_child(school)
+	current_scene = school
+	await frames(30)
+	var night: Node = school.cement_night
+	var cams: Node = night.cameras
+	var player: CharacterBody3D = school.player
+	var patrol: Node3D = night.guard.guard
+	night.guard.stop()
+	night.tip_index = 99
+	check(cams != null and cams.cameras.size() == CameraSystem.CAMERAS.size(), "%d cameras are up" % CameraSystem.CAMERAS.size())
+	check(cams.live() and cams.cameras.all(func(c: Node3D) -> bool: return c.live), "All cameras live at the start")
+	check(cams.watcher.visible and cams.watcher_state == CameraSystem.Watcher.SEATED and cams.watcher.task.get("anim", "") == "sit", "The camera room's guard sits at the screens")
+	check(cams.watcher.global_position.distance_to(CameraSystem.SEAT) < 0.05, "He is in his chair in A-106")
+	check(not player.inventory.has("chalk"), "No chalk on Night 2 (cans instead)")
+	var label: Label3D = null
+	for node in school.get_node("Architecture").get_children():
+		if node is Label3D and node.text.begins_with("A-106"): label = node
+	check(label != null and label.text.contains("PHÒNG BẢO VỆ"), "A-106's sign reads PHÒNG BẢO VỆ")
+	# Seeing a camera for the first time.
+	check(not night.state.cams_seen and cams.status_text() == "", "No camera line before one has been seen")
+	var cam: Node3D = cams.cameras[0]
+	player.global_position = cam.global_position + Vector3(-4, -2.7, 0)
+	face(player, cam.global_position)
+	await frames(3)
+	check(night.state.cams_seen, "Looking at a camera sets cams_seen (\"Phải đi tắt camera...\")")
+	check(cams.status_text().begins_with("●"), "HUD: cameras on")
+	# A camera seeing the player sends the patrolling guard.
+	night.guard.start(night.minute(), Vector3(14.0, 0.05, 7.5))
+	await frames(2)
+	cam.clock = cam.period * 0.5
+	cam.pan = 0.0
+	var spot: Vector3 = cam.lens() + cam.forward() * 8.0
+	spot.y = 0.05
+	var skip: Array[RID] = [player.get_rid()]
+	player.global_position = spot
+	await frames(2)
+	check(cam.sees(player.sight_point(), skip), "A camera sees someone standing in its red light")
+	await frames(40)
+	check(cams.alert_clock > 0.0, "Half a second in view: the watcher calls it in")
+	check(patrol.task.get("do", "") in ["walk", "face"] and patrol.tasks.size() >= 1, "The patrolling guard sets off for the spot")
+	var behind: Vector3 = cam.lens() - cam.forward() * 1.5
+	behind.y = 0.05
+	check(not cam.sees(behind + Vector3.UP, skip), "Not seen behind the camera")
+	night.guard.stop()
+	# The watcher drawn out by a can landing in the hall.
+	cams.alert_clock = 0.0
+	# Upstairs, out of his way: he would catch anyone he walks past.
+	player.global_position = Vector3(-23.5, 3.95, 30.0)
+	await frames(2)
+	school.emit_noise(Vector3(-23.5, 0.05, 40.0), 22.0, "can")
+	await frames(2)
+	check(cams.watcher_state == CameraSystem.Watcher.AWAY, "A can landing in the hall draws him out of his chair")
+	check(cams.status_text().begins_with("◐"), "HUD: nobody watching")
+	check(not cams.watched(), "Nobody at the screens: cameras call nothing in")
+	var left_seat := false
+	var back := false
+	for i in range(60 * 60):
+		await physics_frame
+		if cams.watcher.global_position.distance_to(CameraSystem.SEAT) > 3.0: left_seat = true
+		if left_seat and cams.watcher_state == CameraSystem.Watcher.SEATED:
+			back = true
+			break
+	check(left_seat, "He walked off to look")
+	check(back and cams.watcher.global_position.distance_to(CameraSystem.SEAT) < 0.05, "He comes back and sits down again")
+	# A noise far away does not move him.
+	school.emit_noise(Vector3(30.0, 0.05, -40.0), 22.0, "can")
+	await frames(2)
+	check(cams.watcher_state == CameraSystem.Watcher.SEATED, "A can far off is not heard")
+	# Running past the camera room: he hears it and comes out to look, but hearing alone never
+	# catches anyone.
+	var seat_awareness := 0.0
+	var caught := false
+	for i in range(200):
+		player.global_position = Vector3(-23.5, 0.05, 52.0 - i * 0.05)
+		if i % 17 == 0: school.emit_noise(player.global_position, player.movement_noise(true, false), "steps")
+		await physics_frame
+		if night.fail_clock >= 0.0: caught = true
+		seat_awareness = maxf(seat_awareness, cams.watcher.awareness)
+	check(not caught and seat_awareness < 1.0, "Running past the camera room is heard, not caught (awareness %.2f)" % seat_awareness)
+	check(cams.watcher_state == CameraSystem.Watcher.AWAY, "He gets up to see who ran past")
+	player.global_position = Vector3(-23.5, 3.95, 30.0)
+	for i in range(60 * 60):
+		await physics_frame
+		if cams.watcher_state == CameraSystem.Watcher.SEATED: break
+	check(cams.watcher_state == CameraSystem.Watcher.SEATED and night.fail_clock < 0.0, "Finds nobody and sits down again")
+	# The alarm clock.
+	cams._set_alarm()
+	await frames(roundi(CameraSystem.ALARM_DELAY * 60) + 10)
+	check(cams.ringing and cams.watcher_state == CameraSystem.Watcher.AWAY, "The alarm clock rings and he goes to it")
+	var stopped := false
+	for i in range(60 * 60):
+		await physics_frame
+		if not cams.ringing: stopped = true
+		if stopped and cams.watcher_state == CameraSystem.Watcher.SEATED: break
+	check(stopped, "He switches the alarm off")
+	check(cams.watcher_state == CameraSystem.Watcher.SEATED, "and goes back to his chair")
+	# Cans: from the snack table into the bag, kept by a save, given back by a restore.
+	var can: Node3D = cams.can_items["table_1"]
+	can.interact(player)
+	check(player.inventory.count("can") == 1 and night.state.cans_taken.has("table_1") and not can.visible, "A can from his table goes into the bag")
+	night._save("test")
+	check(night.checkpoint.state.cans == 1, "The save counts the can in the bag")
+	cams.can_items["table_2"].interact(player)
+	check(player.inventory.count("can") == 2, "A second can")
+	night._fail("test")
+	await frames(roundi(night.FAIL_SECONDS * 60) + 10)
+	check(player.inventory.count("can") == 1 and cams.can_items["table_2"].visible, "Restored: one can, the second back on the table")
+	check(cams.watcher_state == CameraSystem.Watcher.SEATED and cams.watcher.sensing, "Restored: he is back at the screens")
+	# Throwing it: it lands, is heard and can be picked up again.
+	night.guard.stop()
+	player.global_position = Vector3(-23.5, 0.05, 30.0)
+	player.rotation = Vector3.ZERO
+	player.camera.rotation = Vector3.ZERO
+	player.select_item("can")
+	check(player.throw_chalk(0.4), "A can is thrown (held left click, let go)")
+	check(player.inventory.count("can") == 0, "It has left the bag")
+	await frames(90)
+	check(cams.thrown.size() == 1 and cams.thrown[0].landed, "It lies where it landed")
+	var pick: Node3D = cams.thrown[0].get_node_or_null("PickCan")
+	check(pick != null and pick.interact(player) and player.inventory.count("can") == 1, "E picks it up again")
+	# The main switch.
+	cams.sit()
+	cams._cut_power()
+	await frames(2)
+	check(cams.power_off() and not cams.live() and not cams.cameras[0].live, "The main switch puts the cameras out")
+	check(cams.status_text().contains("mất điện"), "HUD: no power")
+	night.add_minutes(CameraSystem.POWER_MINUTES + 0.5)
+	await frames(3)
+	check(not cams.power_off() and cams.live() and cams.cameras[0].live, "Power back after %d game minutes" % roundi(CameraSystem.POWER_MINUTES))
+	# The server: he sees anyone at the rack while he sits there.
+	night._save("before rack")
+	player.global_position = CameraSystem.RACK + Vector3(0, 0, 0.9)
+	face(player, CameraSystem.RACK + Vector3.UP)
+	await frames(3)
+	check(cams.watcher.can_see_player(), "Seated, he sees anyone at the rack beside him")
+	cams.watcher.sensing = false
+	cams.watcher_state = CameraSystem.Watcher.AWAY
+	hold_e(true)
+	await frames(2)
+	cams.rack_item.interact(player)
+	await frames(roundi(CameraSystem.HACK_SECONDS * 60) + 20)
+	hold_e(false)
+	await frames(2)
+	check(night.state.server, "Held E for %d s at the rack: the server is wiped" % roundi(CameraSystem.HACK_SECONDS))
+	check(not cams.live() and not cams.cameras.any(func(c: Node3D) -> bool: return c.live), "Every camera is off for good")
+	check(night.checkpoint.state.server, "That is saved")
+	check(cams.curse_pending, "He swears when he is back at his desk")
+	cams.sit()
+	check(not cams.curse_pending, "...and did")
+	night.add_minutes(60.0)
+	await frames(3)
+	check(not cams.live(), "Still off an hour later")
+	# Smashing it with the axe instead (from the save before the rack).
+	night.state.server = false
+	cams._apply_power()
+	night.state.axe = true
+	night.sync_axe()
+	cams.watcher.sensing = false
+	player.select_item("axe")
+	player.global_position = CameraSystem.RACK + Vector3(0, 0, 1.3)
+	face(player, CameraSystem.RACK + Vector3.UP)
+	for i in range(CameraSystem.SMASH_HITS):
+		player.use_selected_item()
+		await frames(70)
+	check(night.state.server and cams.hits == CameraSystem.SMASH_HITS and night.fail_clock < 0.0, "%d blows of the axe wreck the server" % CameraSystem.SMASH_HITS)
+	print("RESULT / %d checks, %d failures" % [checks, failures])
+	quit(1 if failures > 0 else 0)

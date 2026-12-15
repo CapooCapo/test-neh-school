@@ -43,6 +43,9 @@ const BREATH_DRAIN := 12.0
 const BREATH_RECOVER := 30.0
 const BREATH_NOISE := 3.5
 const GASP_NOISE := 9.0
+# A full voice into the mic, heard from across the restroom.
+const MIC_LOUD_NOISE := 12.0
+const BREATH_BAR_COLOR := Color(0.55, 0.78, 0.95)
 const PHOTO_RANGE := 15.0
 const PHOTO_ANGLE := 24.0
 # Tailing: further than this for longer than that and he is gone.
@@ -236,7 +239,7 @@ func _build_hud() -> void:
 	breath_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	breath_label.add_theme_constant_override("outline_size", 5)
 	breath_panel.add_child(breath_label)
-	breath_bar = _bar(Color(0.55, 0.78, 0.95))
+	breath_bar = _bar(BREATH_BAR_COLOR)
 	breath_bar.custom_minimum_size = Vector2(400, 9)
 	breath_panel.add_child(breath_bar)
 	warn = Label.new()
@@ -655,7 +658,12 @@ func _reset_breath() -> void:
 	if story != null and story.fear != null: story.fear.darkness = 0.0
 
 func breath_held() -> bool:
-	return breath_close and (test_hold or Input.is_physical_key_pressed(KEY_SPACE))
+	if not breath_close:
+		return false
+	if test_hold:
+		return true
+	# With a mic, staying silent in the room is the held breath; without one, SPACE.
+	return GameShell.mic.quiet() if GameShell.mic.active() else Input.is_physical_key_pressed(KEY_SPACE)
 
 # Whether the breath beat is on, and whether he is close enough to hear it.
 func _breath_scene(distance: float) -> Array[bool]:
@@ -675,6 +683,10 @@ func _tick_breath(delta: float) -> void:
 	var p: CharacterBody3D = world.player
 	var distance: float = guard.global_position.distance_to(p.global_position)
 	var scene := _breath_scene(distance)
+	# Listen from the moment the player is tucked away, so the mic has calibrated before he comes.
+	if p.is_hidden() or (part == Part.HIDE and story.restroom.player_stall() >= 0):
+		GameShell.mic.want()
+	var by_mic: bool = GameShell.mic.active()
 	if scene[1] and not breath_close:
 		# A moment to react before the first breath can be heard.
 		breath_clock = 0.9
@@ -685,7 +697,10 @@ func _tick_breath(delta: float) -> void:
 		story.fear.darkness = move_toward(story.fear.darkness, 0.0, delta)
 		return
 	var held := breath_held()
-	if held:
+	if held and by_mic:
+		# Silence can last as long as the player keeps it.
+		breath = 100.0
+	elif held:
 		breath = maxf(0.0, breath - BREATH_DRAIN * delta)
 		if breath <= 0.0:
 			# Lungs give out: a ragged gasp anyone outside the door would hear.
@@ -694,13 +709,19 @@ func _tick_breath(delta: float) -> void:
 			breath = 35.0
 	else:
 		breath = minf(100.0, breath + BREATH_RECOVER * delta)
-		if breath_close:
+		# With the mic any real sound counts once he is in the room, not only a breath at the door.
+		if (breath_close and not by_mic) or (by_mic and not GameShell.mic.quiet()):
 			breath_clock -= delta
 			if breath_clock <= 0.0:
 				breath_clock = 0.75
-				world.emit_noise(p.global_position, BREATH_NOISE, "breath")
-	breath_bar.value = breath / 100.0
-	if breath_close:
+				# A real voice carries further than a breath.
+				world.emit_noise(p.global_position, lerpf(BREATH_NOISE, MIC_LOUD_NOISE, GameShell.mic.excess()) if by_mic else BREATH_NOISE, "breath")
+	# With the mic the bar fills with the noise, green to red; full is a sound he would hear.
+	breath_bar.value = minf(GameShell.mic.loudness(), 1.0) if by_mic else breath / 100.0
+	(breath_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = GameShell.mic.noise_color() if by_mic else BREATH_BAR_COLOR
+	if breath_close and by_mic:
+		breath_label.text = ("IM LẶNG · ĐỪNG PHÁT RA TIẾNG" if held else "BÁC ẤY NGAY NGOÀI CỬA · GIỮ IM LẶNG")
+	elif breath_close:
 		breath_label.text = ("ĐANG NÍN THỞ · ĐỪNG BUÔNG" if held else "BÁC ẤY NGAY NGOÀI CỬA · GIỮ SPACE ĐỂ NÍN THỞ")
 	else:
 		breath_label.text = "Thở khẽ thôi... bác ấy đang tới gần"

@@ -50,6 +50,8 @@ func validate() -> void:
 	school.survival.set_physics_process(false)
 	# Chalk is a decoy for the guard, so it is thrown on a guard night.
 	school.guard_night = true
+	# Night 0 starts looted-empty; a guard night carries the usual bag.
+	p.inventory.assign(["torch", "camera", "chalk", "chalk", "chalk", ""])
 	p.flashlight.hide()
 	p.battery = 0
 	p.add_item("battery")

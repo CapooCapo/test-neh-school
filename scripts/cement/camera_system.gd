@@ -1,0 +1,843 @@
+extends Node
+# Night 2's security cameras and the room they are watched from.
+# - Six cameras (security_camera.gd) on the halls, a classroom and the principal's office. The red
+#   light each one throws is what it sees. Seen while someone is watching the screens, the camera
+#   guard radios the patrolling guard, who runs to the spot.
+# - The camera room is A-106, at the end of block A's west hall, ground floor (made over at
+#   runtime; the map is untouched). A second guard sits at the screens with his back to the door.
+#   Behind him is his table of empty beer cans and late-night snacks, low enough to hide under.
+# - Two ways to blind them:
+#   1. the main switch in the equipment store (room 990): the power is back after 15 game minutes;
+#   2. the server rack beside his desk, hacked (hold E) or smashed with the axe: for good. He sits
+#      too close to it, so first he has to be drawn away: a can thrown somewhere he will hear it
+#      land, or the alarm clock in the library (A-105) set to ring.
+#   Either way he swears at the system ("Chết tiệt cái hệ thống ngu ngốc!").
+const SecurityCamera := preload("res://scripts/cement/security_camera.gd")
+const Item := preload("res://scripts/cement/cement_item.gd")
+const HidingSpot := preload("res://scripts/hiding_spot.gd")
+const Guard := preload("res://scripts/security_guard.gd")
+const CementGuardScript := preload("res://scripts/cement/cement_guard.gd")
+# A player's noise this loud (running, landing, a vault) gets him out of his chair to look.
+const LOUD := 10.0
+const F1 := 0.05
+const WATCHER := "Bảo vệ trực camera"
+const CURSE := "Chết tiệt cái hệ thống ngu ngốc!"
+# The camera room, A-106: x -38..-25, z 32..56, its door on the hall at (-25, 49).
+const ROOM := Rect2(-38, 32, 13, 24)
+const ROOM_NUMBER := 106
+const ROOM_TITLE := "PHÒNG BẢO VỆ"
+# His seat at the teacher's desk, facing the screens on the north wall.
+const SEAT := Vector3(-31.5, F1, 34.45)
+const SCREENS := Vector3(-31.5, 1.3, 32.2)
+# The sitting clip keeps the hips at standing height (the clips lose their root motion); lowered
+# this much the seat of his trousers is on the chair and his feet on the floor.
+const SIT_DROP := 0.4
+const RACK := Vector3(-29.75, F1, 32.55)
+const SNACK_TABLE := Vector3(-33.4, F1, 40.0)
+const BREAKER := Vector3(-42.6, 1.45, -58.84)
+const CLOCK_DESK := Vector2(-29.0, 17.0)
+const POWER_MINUTES := 15.0
+const HACK_SECONDS := 5.0
+const SMASH_HITS := 3
+const ALARM_DELAY := 10.0
+# Seconds a camera must have someone before it counts, and between two calls on the radio.
+const SEEN_SECONDS := 0.5
+const ALERT_GAP := 12.0
+# How long he stands looking round where the noise was before he goes back to his seat.
+const LOOK_SECONDS := 9.0
+const CAN_NOISE := 22.0
+const CAMERAS := [
+	{"label": "CAM 01", "place": "hành lang tầng 1 khu A", "at": Vector3(-9.0, 2.75, 7.5), "yaw": PI / 2, "pitch": -0.3, "pan": 0.45, "period": 10.0, "reach": 16.0, "phase": 0.0},
+	{"label": "CAM 02", "place": "hành lang khu A phía tây", "at": Vector3(-23.5, 2.75, 10.5), "yaw": PI, "pitch": -0.28, "pan": 0.35, "period": 8.0, "reach": 17.0, "phase": 0.3},
+	{"label": "CAM 03", "place": "lớp A-102", "at": Vector3(-7.85, 2.8, 5.55), "yaw": 0.4, "pitch": -0.3, "pan": 0.4, "period": 11.0, "reach": 17.0, "phase": 0.6},
+	{"label": "CAM 04", "place": "hành lang nối khu A và khu B", "at": Vector3(1.5, 2.75, -5.0), "yaw": 0.0, "pitch": -0.24, "pan": 0.3, "period": 9.0, "reach": 18.0, "phase": 0.15},
+	{"label": "CAM 05", "place": "hành lang tầng 1 khu B", "at": Vector3(-8.0, 2.75, -40.5), "yaw": PI / 2, "pitch": -0.3, "pan": 0.38, "period": 10.0, "reach": 16.0, "phase": 0.45},
+	{"label": "CAM 06", "place": "phòng hiệu trưởng", "at": Vector3(-10.4, 2.8, -38.62), "yaw": 2.44, "pitch": -0.24, "pan": 0.3, "period": 12.0, "reach": 18.0, "half": 24.0, "phase": 0.8},
+]
+# Empty cans lying about: his three on the snack table, and a few left in classrooms.
+const CANS := [
+	{"id": "table_1", "table": true, "at": Vector3(-33.15, 0, 39.55)},
+	{"id": "table_2", "table": true, "at": Vector3(-33.55, 0, 39.75)},
+	{"id": "table_3", "table": true, "at": Vector3(-33.3, 0, 40.55)},
+	{"id": "a102", "at": Vector3(-14.1, 0, -10.4)},
+	{"id": "a102_2", "at": Vector3(-14.9, 0, -10.3)},
+	{"id": "library", "at": Vector3(-34.0, 0, 13.3)},
+]
+enum Watcher { SEATED, AWAY }
+
+var night: Node
+var world: Node3D
+var cameras: Array = []
+var watcher: Guard
+var watcher_state := Watcher.SEATED
+# He comes back to a dead system: he swears when he sees it.
+var curse_pending := false
+var rack: Node3D
+var rack_lights: Array[MeshInstance3D] = []
+var rack_item: Node3D
+var breaker: Node3D
+var breaker_lever: Node3D
+var clock_item: Node3D
+var alarm_sound: AudioStreamPlayer3D
+var alarm_clock := -1.0
+var ringing := false
+var can_items := {}
+var thrown: Array[Node3D] = []
+var screens: Array[MeshInstance3D] = []
+var screen_text: Array[Label3D] = []
+var screen_mats: Array[Material] = []
+var no_signal := StandardMaterial3D.new()
+var screen_glow: OmniLight3D
+var feed: SubViewport
+var feed_eye: Camera3D
+var feed_clock := 0.0
+var feed_index := 0
+var feed_turn := 0.0
+var hacking := false
+var hack := 0.0
+var hack_noise := 0.0
+var hits := 0
+var alert_clock := 0.0
+var showing_bar := false
+var table: Node3D
+
+func setup(chapter: Node, school: Node3D) -> void:
+	night = chapter
+	world = school
+	name = "CameraSystem"
+	# After the guards have aimed their torch arms, before their bodies are posed.
+	process_priority = 2
+	for info in CAMERAS:
+		var cam: Node3D = SecurityCamera.new()
+		world.add_child(cam)
+		cam.setup(info)
+		cameras.append(cam)
+	_make_over_room()
+	_build_screens()
+	_build_rack()
+	_build_snacks()
+	_build_breaker()
+	_build_alarm_clock()
+	for info in CANS:
+		_build_can(info)
+	watcher = Guard.new()
+	world.add_child(watcher)
+	watcher.setup(world, world.progression)
+	watcher.name = "CameraRoomGuard"
+	watcher.caught.connect(func() -> void: night._fail(WATCHER + ": Ai đấy?! Đứng lại!"))
+
+# --- State ---
+
+func live() -> bool:
+	return not night.state.server and not power_off()
+
+func power_off() -> bool:
+	return night.state.power_until > night.minute()
+
+func watched() -> bool:
+	return live() and watcher_state == Watcher.SEATED and watcher.visible
+
+# Back in line with the night's state, at the start and after a restore.
+func reset(state: Dictionary) -> void:
+	hacking = false
+	hack = 0.0
+	hits = 0
+	_show_bar(-1.0)
+	_stop_alarm()
+	alarm_clock = -1.0
+	clock_item.prompt = "E / Hẹn giờ đồng hồ báo thức (%d giây)" % roundi(ALARM_DELAY)
+	for can in thrown:
+		if is_instance_valid(can): can.queue_free()
+	thrown.clear()
+	for id in can_items:
+		can_items[id].set_available(not state.cans_taken.has(id))
+	_sync_cans(state.cans)
+	curse_pending = false
+	_apply_power()
+	sit()
+
+func _sync_cans(count: int) -> void:
+	var p: CharacterBody3D = world.player
+	while p.inventory.count("can") > count:
+		var slot: int = p.inventory.rfind("can")
+		if p.selected_slot == slot: p.select_slot(p.EMPTY_HANDS)
+		p.inventory[slot] = ""
+	while p.inventory.count("can") < count and p.add_item("can"):
+		pass
+
+# Cameras, screens and the rack lit or dark for the way things are now.
+func _apply_power() -> void:
+	var on := live()
+	for cam in cameras:
+		cam.set_live(on)
+	var dead: bool = night.state.server
+	for light in rack_lights:
+		light.visible = not dead and not power_off()
+	breaker_lever.rotation.x = -0.9 if power_off() else 0.9
+	breaker.prompt = "Cầu dao đang ngắt · có điện lại sau ~%d phút" % maxi(1, ceili(night.state.power_until - night.minute())) if power_off() else "E / Gạt cầu dao tổng"
+	rack_item.set_available(not dead)
+	screen_glow.visible = not power_off()
+	for i in range(screens.size()):
+		screens[i].visible = not power_off()
+		screen_text[i].visible = not power_off()
+		screen_text[i].text = "" if i == 1 and not dead else ("MẤT TÍN HIỆU" if dead else "CAM %02d" % (i + 1))
+		if screen_mats.size() > i:
+			screens[i].material_override = no_signal if dead else screen_mats[i]
+
+func set_shown(shown: bool) -> void:
+	for cam in cameras:
+		cam.visible = shown
+
+# --- Each frame ---
+
+func _process(delta: float) -> void:
+	if night.fail_clock >= 0.0 or night.ending.is_open() or not world.simulation_active():
+		return
+	var was_off := not live()
+	if night.state.power_until >= 0.0 and not power_off():
+		night.state.power_until = -1.0
+		_apply_power()
+		if not night.state.server:
+			world.progression.subtitle(WATCHER, "Có điện lại rồi. Camera chạy lại rồi.", 2.6)
+			night.hud.show_tip("Đã có điện lại · camera hoạt động trở lại", 4.0)
+	elif not was_off and power_off():
+		_apply_power()
+	for cam in cameras:
+		cam.tick(delta)
+	_tick_watcher()
+	_tick_notice()
+	_tick_cameras(delta)
+	_tick_hack(delta)
+	_tick_alarm(delta)
+	_tick_feed(delta)
+	night.hud.show_cameras(status_text(), status_color())
+
+func status_text() -> String:
+	if not night.state.cams_seen: return ""
+	if night.state.server: return "○ Camera: đã bị vô hiệu hóa"
+	if power_off(): return "○ Camera: mất điện · có lại sau khoảng %d phút" % maxi(1, ceili(night.state.power_until - night.minute()))
+	if watcher_state == Watcher.AWAY: return "◐ Camera: không ai ngồi xem · bảo vệ đã rời ghế"
+	return "● Camera đang hoạt động · tắt ở phòng bảo vệ A-106 hoặc cầu dao tổng (nhà kho thiết bị)"
+
+func status_color() -> Color:
+	if night.state.server or power_off(): return Color(0.62, 0.9, 0.62)
+	if watcher_state == Watcher.AWAY: return Color(1.0, 0.86, 0.5)
+	return Color(1.0, 0.55, 0.5)
+
+# The first camera the player sets eyes on: a thought, and the HUD line from then on.
+func _tick_notice() -> void:
+	if night.state.cams_seen or not live():
+		return
+	var p: CharacterBody3D = world.player
+	var skip: Array[RID] = [p.get_rid()]
+	for cam in cameras:
+		if cam.noticed_from(p.camera, skip):
+			night.state.cams_seen = true
+			world.progression.subtitle("", "Hmm... Phải đi tắt camera trong phòng bảo vệ.", 3.5)
+			night.hud.show_tip("Vùng sáng đỏ là chỗ camera nhìn thấy · phòng bảo vệ A-106, cuối hành lang trái tầng 1", 6.0)
+			return
+
+func _tick_cameras(delta: float) -> void:
+	alert_clock = maxf(0.0, alert_clock - delta)
+	var p: CharacterBody3D = world.player
+	var hidden: bool = p.is_hidden()
+	var skip: Array[RID] = [p.get_rid()]
+	for cam in cameras:
+		var sees: bool = not hidden and cam.sees(p.sight_point(), skip)
+		cam.watching = cam.watching + delta if sees else 0.0
+		if sees and cam.watching >= SEEN_SECONDS and alert_clock <= 0.0 and watched():
+			_alert(cam)
+
+# Someone on the screens: the watcher calls it in and the patrolling guard runs to the spot.
+func _alert(cam: Node3D) -> void:
+	alert_clock = ALERT_GAP
+	cam.alarm = 2.5
+	var spot: Vector3 = world.player.global_position
+	world.soundscape.at("beep", cam.global_position, -6)
+	world.progression.subtitle(WATCHER, "(bộ đàm) Có người ở %s! Ra xem ngay!" % cam.place, 2.8)
+	night.hud.show_tip("Camera %s đã thấy bạn · bác bảo vệ đang tới" % cam.label, 4.0)
+	var g: Node3D = night.guard.guard
+	if night.guard.scripted or night.wall_alarm or not g.visible or not g.sensing:
+		return
+	g.tasks.clear()
+	g.run([Guard.face(spot), Guard.goto(spot, Guard.HUNT_RUSH, true), Guard.wait(3.0, "look_around", true)])
+
+# --- The watcher ---
+
+func sit() -> void:
+	watcher.stop()
+	watcher.place(SEAT, SCREENS)
+	watcher.sensing = true
+	watcher.hearing_cap = CementGuardScript.HEARING_CAP
+	watcher.hunting = false
+	watcher.catch_on_sight = true
+	watcher.torch.visible = false
+	watcher.model.position.y = -SIT_DROP
+	watcher_state = Watcher.SEATED
+	watcher.run([Guard.wait(1.0e9, "sit")])
+	if curse_pending:
+		curse_pending = false
+		world.progression.subtitle(WATCHER, CURSE, 3.0)
+
+func _tick_watcher() -> void:
+	if watcher_state != Watcher.SEATED:
+		return
+	# A noise turned him round (security_guard investigate); back to the screens after.
+	if watcher.task.get("anim", "") == "sit":
+		var to := SCREENS - watcher.global_position
+		watcher.yaw_goal = atan2(-to.x, -to.z)
+		watcher.model.hand_target = Vector3(INF, INF, INF)
+
+func freeze() -> void:
+	watcher.sensing = false
+	hacking = false
+	_show_bar(-1.0)
+
+# Every noise of the night passes here (cement_night.hear). A can landing or the alarm clock
+# draws him out of his chair; anything else he only turns to.
+func hear(at: Vector3, radius: float, source: String) -> void:
+	if not watcher.visible:
+		return
+	if source == "can" or source == "alarm":
+		distract(at, 40.0 if source == "alarm" else radius, source)
+	elif radius >= LOUD and watcher_state == Watcher.SEATED and _in_earshot(at, radius):
+		distract(at, radius, "player")
+	else:
+		watcher.hear(at, radius, source)
+
+func _in_earshot(at: Vector3, radius: float) -> bool:
+	var floors := roundi(absf(at.y - watcher.global_position.y) / 3.9)
+	return watcher.global_position.distance_to(at) <= radius * pow(Guard.FLOOR_MUFFLE, floors)
+
+func distract(at: Vector3, radius: float, source: String) -> bool:
+	if watcher_state != Watcher.SEATED or not watcher.sensing:
+		return false
+	if source != "alarm":
+		var floors := roundi(absf(at.y - watcher.global_position.y) / 3.9)
+		if watcher.global_position.distance_to(at) > radius * pow(Guard.FLOOR_MUFFLE, floors):
+			return false
+	var route: Array = watcher.route_to(at)
+	if route.is_empty() or Guard.path_length(route, watcher.global_position) > 70.0:
+		watcher.investigate(at)
+		return false
+	# Where he can stand: on the floor beside it, not on the desk the clock is on.
+	var map := watcher.get_world_3d().navigation_map
+	var stand := NavigationServer3D.map_get_closest_point(map, at + Vector3.UP * 0.3)
+	if stand.distance_to(at) < 3.0:
+		at = Vector3(stand.x, F1, stand.z)
+	watcher_state = Watcher.AWAY
+	watcher.torch.visible = true
+	watcher.model.position.y = 0.0
+	var alarm := source == "alarm"
+	var jobs: Array = [
+		Guard.face(at), Guard.wait(0.8, "listen"),
+		Guard.act(func() -> void: world.progression.subtitle(WATCHER, "Cái gì kêu thế nhỉ?" if alarm else ("Ai chạy ngoài đó thế?!" if source == "player" else "Tiếng gì ngoài kia?"), 2.0)),
+		Guard.goto(at, Guard.HUNT_WALK),
+	]
+	if alarm:
+		jobs.append(Guard.wait(1.2, "take"))
+		jobs.append(Guard.act(func() -> void:
+			_stop_alarm()
+			world.progression.subtitle(WATCHER, "Đồng hồ của đứa nào để quên đây...", 2.4)))
+		jobs.append(Guard.wait(LOOK_SECONDS * 0.5, "look_around", true))
+	else:
+		jobs.append(Guard.wait(LOOK_SECONDS, "look_around", true))
+		jobs.append(Guard.act(func() -> void: world.progression.subtitle(WATCHER, "Không có ai... chắc nghe nhầm." if source == "player" else "Chắc con mèo nào...", 2.0)))
+	jobs.append(Guard.goto(SEAT, Guard.HUNT_WALK))
+	# Deferred: sit() hands him a new job list, which the act job's own _next() would cut short.
+	jobs.append(Guard.act(func() -> void: sit.call_deferred()))
+	watcher.run(jobs)
+	return true
+
+# --- Turning them off ---
+
+func _cut_power() -> void:
+	if power_off() or night.state.server:
+		return
+	night.state.power_until = night.minute() + POWER_MINUTES
+	world.soundscape.at("breaker", BREAKER, -6)
+	world.emit_noise(BREAKER, 6.0, "steps")
+	_apply_power()
+	world.progression.subtitle(WATCHER, CURSE, 3.0)
+	night.hud.show_tip("Đã ngắt cầu dao tổng · camera tắt khoảng %d phút" % roundi(POWER_MINUTES), 4.5)
+
+func _start_hack() -> void:
+	if night.state.server:
+		return
+	if power_off():
+		night.hud.show_tip("Máy chủ đang mất điện · đợi có điện lại hoặc dùng rìu", 3.0)
+		return
+	hacking = true
+
+func _tick_hack(delta: float) -> void:
+	if not hacking:
+		return
+	var p: CharacterBody3D = world.player
+	var near := p.global_position.distance_to(RACK) < 2.0
+	if not near or not Input.is_physical_key_pressed(KEY_E) or night.state.server or p.is_hidden():
+		hacking = false
+		_show_bar(-1.0)
+		return
+	hack = minf(1.0, hack + delta / HACK_SECONDS)
+	hack_noise -= delta
+	if hack_noise <= 0.0:
+		hack_noise = 0.7
+		world.emit_noise(RACK, 2.5, "steps")
+	_show_bar(hack, "Đang xóa cấu hình máy chủ camera... giữ E")
+	if hack >= 1.0:
+		hacking = false
+		_show_bar(-1.0)
+		kill_server("hack")
+
+# A swing of the axe (player.gd, after cement_wall.gd has had it): three on the rack end it.
+func axe_swung() -> void:
+	var p: CharacterBody3D = world.player
+	if night.state.server or p.global_position.distance_to(RACK) > 2.2:
+		return
+	var to: Vector3 = RACK + Vector3.UP - p.camera.global_position
+	if (-p.camera.global_basis.z).angle_to(to) > 0.8:
+		return
+	hits += 1
+	world.soundscape.at("chair_impact", RACK + Vector3.UP, -2)
+	world.emit_noise(RACK, 25.0, "smash")
+	night.hud.show_tip("Bổ vào máy chủ %d/%d" % [hits, SMASH_HITS], 2.0)
+	if hits >= SMASH_HITS:
+		world.soundscape.at("smash", RACK + Vector3.UP, -2)
+		kill_server("smash")
+
+func kill_server(how: String) -> void:
+	night.state.server = true
+	_apply_power()
+	if watcher_state == Watcher.SEATED:
+		world.progression.subtitle(WATCHER, CURSE, 3.0)
+	else:
+		curse_pending = true
+	night.hud.show_tip("Hệ thống camera đã bị %s · camera tắt hẳn" % ("vô hiệu hóa" if how == "hack" else "phá hỏng"), 4.5)
+	night._save("Đã vô hiệu hóa hệ thống camera")
+
+# --- The alarm clock in the library ---
+
+func _set_alarm() -> void:
+	if ringing:
+		_stop_alarm()
+		return
+	if alarm_clock >= 0.0:
+		return
+	alarm_clock = ALARM_DELAY
+	clock_item.prompt = "Đồng hồ đang hẹn giờ..."
+	world.soundscape.at("torch", clock_item.global_position, -18)
+	night.hud.show_tip("Đồng hồ sẽ reo sau %d giây · tránh xa chỗ này" % roundi(ALARM_DELAY), 3.5)
+
+func _tick_alarm(delta: float) -> void:
+	if alarm_clock >= 0.0:
+		alarm_clock -= delta
+		if alarm_clock < 0.0:
+			ringing = true
+			alarm_sound.play()
+			clock_item.prompt = "E / Tắt đồng hồ báo thức"
+			# Heard all over the ground floor: the watcher comes to it, the patrol too if near.
+			world.emit_noise(clock_item.global_position, 30.0, "alarm")
+
+func _stop_alarm() -> void:
+	ringing = false
+	alarm_clock = -1.0
+	if alarm_sound != null: alarm_sound.stop()
+	if clock_item != null: clock_item.prompt = "E / Hẹn giờ đồng hồ báo thức (%d giây)" % roundi(ALARM_DELAY)
+
+# --- Cans ---
+
+func _take_can(id: String) -> void:
+	if not world.player.add_item("can"):
+		night.hud.show_tip("Túi đã đầy", 2.0)
+		return
+	night.state.cans_taken.append(id)
+	can_items[id].set_available(false)
+	world.soundscape.at("can_clatter", can_items[id].global_position, -24)
+	night.hud.show_tip("Lon rỗng · giữ chuột trái rồi thả để ném ra xa, bảo vệ sẽ đi xem", 4.0)
+
+# A thrown can (chalk_decoy.gd) lies where it stopped and can be picked up again.
+func can_landed(can: Node3D) -> void:
+	thrown.append(can)
+	var pick: Node3D = Item.new()
+	pick.name = "PickCan"
+	pick.size = Vector3(0.4, 0.3, 0.4)
+	pick.prompt = "E / Nhặt lon rỗng"
+	pick.on_use = func() -> void:
+		if world.player.add_item("can"):
+			thrown.erase(can)
+			can.queue_free()
+	can.add_child(pick)
+
+# --- Building ---
+
+# Whatever is under (x, z): the top of a desk, or the floor.
+func _top(x: float, z: float) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(Vector3(x, 2.4, z), Vector3(x, -0.5, z), 1)
+	query.exclude = [world.player.get_rid()]
+	var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position if not hit.is_empty() else Vector3(x, 0.0, z)
+
+func _mat(color: Color, emission := 0.0, metal := 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = metal
+	mat.roughness = 0.45 if metal > 0.0 else 0.85
+	if emission > 0.0:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = emission
+	return mat
+
+func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material, solid := false) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.material_override = mat
+	mesh.position = at
+	parent.add_child(mesh)
+	if solid:
+		var body := StaticBody3D.new()
+		body.collision_layer = 1
+		body.collision_mask = 0
+		var shape := CollisionShape3D.new()
+		var bounds := BoxShape3D.new()
+		bounds.size = size
+		shape.shape = bounds
+		body.position = at
+		body.add_child(shape)
+		parent.add_child(body)
+	return mesh
+
+func _model(path: String, at: Vector3, height: float, yaw := 0.0) -> Node3D:
+	var model: Node3D = load(path).instantiate()
+	var holder := Node3D.new()
+	holder.position = at
+	holder.rotation.y = yaw
+	holder.add_child(model)
+	var bounds := AABB()
+	var started := false
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		# Not in the tree yet: the mesh's place in the model, parent by parent.
+		var xf := Transform3D.IDENTITY
+		var node: Node = mesh
+		while node != model:
+			xf = (node as Node3D).transform * xf
+			node = node.get_parent()
+		var part: AABB = xf * mesh.get_aabb()
+		bounds = bounds.merge(part) if started else part
+		started = true
+	if started and bounds.size.y > 0.0:
+		var k := height / bounds.size.y
+		model.scale = Vector3.ONE * k
+		model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * k
+	return holder
+
+func _can_mesh(tint: Color) -> Node3D:
+	var can := Node3D.new()
+	var body := MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.033
+	tube.bottom_radius = 0.033
+	tube.height = 0.12
+	tube.radial_segments = 14
+	body.mesh = tube
+	body.material_override = _mat(tint, 0.0, 0.7)
+	body.position.y = 0.06
+	can.add_child(body)
+	var lid := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.03
+	disc.bottom_radius = 0.033
+	disc.height = 0.008
+	lid.mesh = disc
+	lid.material_override = _mat(Color(0.78, 0.79, 0.8), 0.0, 0.9)
+	lid.position.y = 0.124
+	can.add_child(lid)
+	return can
+
+# A-106 keeps its walls and desks; its sign, board and front become the guard's.
+func _make_over_room() -> void:
+	var door: Node3D = world.get_node_or_null("Architecture/ClassroomDoor%d" % ROOM_NUMBER)
+	if door != null:
+		door.set("room_label", ROOM_TITLE)
+		door.set_open(true, true)
+	for node in world.get_node("Architecture").get_children():
+		if node is Label3D:
+			var text: String = node.text
+			if text.begins_with("A-%d" % ROOM_NUMBER):
+				node.text = "A-%d / %s" % [ROOM_NUMBER, ROOM_TITLE]
+			elif ROOM.has_point(Vector2(node.global_position.x, node.global_position.z)) and node.global_position.y < 3.0:
+				node.hide()
+	var chair := _model("res://assets/kenney_furniture/chairDesk.glb", SEAT + Vector3(0, 0, 0.12), 0.95, PI)
+	chair.name = "WatcherChair"
+	world.add_child(chair)
+
+func _build_screens() -> void:
+	var room := Node3D.new()
+	room.name = "CameraWall"
+	world.add_child(room)
+	var frame := _mat(Color(0.06, 0.06, 0.07), 0.0, 0.3)
+	var desk_top := _top(SEAT.x, 33.6).y
+	# Three on the desk, a bank of six above on the wall.
+	var spots: Array = []
+	for i in range(3):
+		spots.append({"at": Vector3(SEAT.x + (i - 1) * 0.62, desk_top + 0.24, 33.35), "size": Vector2(0.56, 0.34), "turn": (1 - i) * 0.25})
+	for row in range(2):
+		for col in range(3):
+			spots.append({"at": Vector3(SEAT.x + (col - 1) * 0.86, 1.62 + row * 0.56, 32.22), "size": Vector2(0.8, 0.5), "turn": 0.0})
+	for spot in spots:
+		var holder := Node3D.new()
+		holder.position = spot.at
+		holder.rotation.y = spot.turn
+		room.add_child(holder)
+		_box(holder, Vector3(spot.size.x + 0.04, spot.size.y + 0.04, 0.05), Vector3.ZERO, frame)
+		var face := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = spot.size
+		face.mesh = quad
+		face.position.z = 0.027
+		face.material_override = _mat(Color(0.16, 0.2, 0.22), 0.6)
+		holder.add_child(face)
+		screens.append(face)
+		var caption := Label3D.new()
+		caption.font_size = 30
+		caption.pixel_size = 0.0018
+		caption.outline_size = 4
+		caption.modulate = Color(0.85, 1.0, 0.85)
+		caption.position = Vector3(-spot.size.x * 0.5 + 0.08, spot.size.y * 0.5 - 0.04, 0.03)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		holder.add_child(caption)
+		screen_text.append(caption)
+		if spots.find(spot) < 3:
+			_box(holder, Vector3(0.06, 0.2, 0.06), Vector3(0, -spot.size.y * 0.5 - 0.1, -0.03), frame)
+	_box(room, Vector3(0.5, 0.03, 0.18), Vector3(SEAT.x, desk_top + 0.015, 33.85), _mat(Color(0.1, 0.1, 0.11)))
+	screen_glow = OmniLight3D.new()
+	screen_glow.light_color = Color(0.55, 0.72, 0.85)
+	screen_glow.light_energy = 0.7
+	screen_glow.omni_range = 4.5
+	screen_glow.position = Vector3(SEAT.x, 1.5, 33.2)
+	room.add_child(screen_glow)
+	no_signal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	no_signal.albedo_color = Color(0.08, 0.16, 0.5)
+	# The middle screen on the desk shows the cameras in turn; the rest a grey grain.
+	if DisplayServer.get_name() == "headless":
+		for screen in screens: screen_mats.append(screen.material_override)
+		return
+	feed = SubViewport.new()
+	feed.size = Vector2i(384, 216)
+	feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	room.add_child(feed)
+	feed_eye = Camera3D.new()
+	feed_eye.fov = 60
+	feed_eye.far = 40
+	feed.add_child(feed_eye)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture = feed.get_texture()
+	mat.albedo_color = Color(0.85, 1.0, 0.9)
+	screens[1].material_override = mat
+	for i in range(3, screens.size()):
+		var grain := NoiseTexture2D.new()
+		grain.width = 128
+		grain.height = 80
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.5
+		noise.seed = i
+		grain.noise = noise
+		var still := StandardMaterial3D.new()
+		still.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		still.albedo_texture = grain
+		still.albedo_color = Color(0.35, 0.42, 0.4)
+		screens[i].material_override = still
+	for screen in screens: screen_mats.append(screen.material_override)
+
+func _tick_feed(delta: float) -> void:
+	if feed == null:
+		return
+	feed_turn += delta
+	if feed_turn > 4.0:
+		feed_turn = 0.0
+		feed_index = (feed_index + 1) % cameras.size()
+	if night.state.server:
+		return
+	for i in range(3, screens.size()):
+		var mat: StandardMaterial3D = screens[i].material_override
+		mat.uv1_offset = Vector3(randf(), randf(), 0)
+	screen_text[1].text = "%s · %s" % [cameras[feed_index].label, cameras[feed_index].place] if live() else screen_text[1].text
+	feed_clock -= delta
+	var near: bool = world.player.global_position.distance_to(SEAT) < 16.0
+	if feed_clock > 0.0 or not near or not live():
+		return
+	feed_clock = 0.2
+	var cam: Node3D = cameras[feed_index]
+	feed_eye.global_transform = Transform3D(cam.head.global_basis, cam.lens())
+	feed.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func _build_rack() -> void:
+	rack = Node3D.new()
+	rack.name = "ServerRack"
+	rack.position = RACK
+	world.add_child(rack)
+	var black := _mat(Color(0.07, 0.07, 0.08), 0.0, 0.4)
+	_box(rack, Vector3(0.62, 1.9, 0.7), Vector3(0, 0.95, 0), black, true)
+	var face := _mat(Color(0.16, 0.17, 0.19), 0.0, 0.5)
+	for i in range(7):
+		_box(rack, Vector3(0.54, 0.16, 0.02), Vector3(0, 0.35 + i * 0.22, 0.355), face)
+		for j in range(3):
+			var color: Color = [Color(0.3, 1.0, 0.4), Color(1.0, 0.7, 0.2), Color(0.3, 0.7, 1.0)][(i + j) % 3]
+			var led := _box(rack, Vector3(0.018, 0.018, 0.01), Vector3(0.16 + j * 0.04, 0.35 + i * 0.22, 0.368), _mat(color, 5.0))
+			rack_lights.append(led)
+	var sign := Label3D.new()
+	sign.text = "MÁY CHỦ CAMERA"
+	sign.font_size = 22
+	sign.pixel_size = 0.0022
+	sign.modulate = Color(0.85, 0.85, 0.8)
+	sign.position = Vector3(0, 1.82, 0.37)
+	rack.add_child(sign)
+	rack_item = Item.new()
+	rack_item.name = "ServerUse"
+	rack_item.size = Vector3(0.8, 1.6, 0.5)
+	rack_item.position = RACK + Vector3(0, 0.95, 0.5)
+	rack_item.prompt = "Giữ E / Vô hiệu hóa máy chủ · rìu: chuột trái để phá"
+	rack_item.on_use = _start_hack
+	world.add_child(rack_item)
+
+# His table behind him: low enough to hide under, the cans and his supper on top.
+func _build_snacks() -> void:
+	table = HidingSpot.new()
+	table.name = "SnackTable"
+	table.kind = HidingSpot.Kind.TABLE
+	table.world = world
+	table.position = SNACK_TABLE
+	table.rotation.y = PI / 2
+	world.add_child(table)
+	var sign: Label3D = table.get_node_or_null("Cover/HideSign")
+	if sign != null: sign.text = "GẦM BÀN / E"
+	var top := SNACK_TABLE.y + 1.15
+	var cup := MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.055
+	tube.bottom_radius = 0.042
+	tube.height = 0.1
+	cup.mesh = tube
+	cup.material_override = _mat(Color(0.92, 0.9, 0.84))
+	cup.position = Vector3(SNACK_TABLE.x + 0.1, top + 0.05, SNACK_TABLE.z + 0.6)
+	world.add_child(cup)
+	var band := _box(world, Vector3(0.115, 0.025, 0.115), Vector3(cup.position.x, top + 0.07, cup.position.z), _mat(Color(0.75, 0.16, 0.12)))
+	band.name = "NoodleCupBand"
+	var bag := _box(world, Vector3(0.22, 0.05, 0.15), Vector3(SNACK_TABLE.x - 0.25, top + 0.025, SNACK_TABLE.z - 0.75), _mat(Color(0.9, 0.55, 0.15)))
+	bag.rotation.y = 0.4
+	bag.name = "SnackBag"
+	var chopsticks := _model("res://assets/kitchen/chopsticks.glb", Vector3(SNACK_TABLE.x + 0.25, top, SNACK_TABLE.z + 0.55), 0.02, 0.3)
+	world.add_child(chopsticks)
+	# Two already crushed on their side.
+	for spec in [[Vector3(SNACK_TABLE.x - 0.2, top + 0.033, SNACK_TABLE.z + 0.2), 0.7], [Vector3(SNACK_TABLE.x + 0.3, top + 0.033, SNACK_TABLE.z - 0.25), 2.1]]:
+		var crushed := _can_mesh(Color(0.12, 0.38, 0.2))
+		crushed.position = spec[0] - Vector3(0, 0.033, 0)
+		crushed.rotation = Vector3(PI / 2, spec[1], 0)
+		crushed.scale = Vector3(1, 0.7, 1)
+		world.add_child(crushed)
+
+func _build_can(info: Dictionary) -> void:
+	var at: Vector3 = info.at
+	var base := Vector3(at.x, SNACK_TABLE.y + 1.15, at.z) if info.get("table", false) else _top(at.x, at.z)
+	var item: Node3D = Item.new()
+	item.name = "Can_" + info.id
+	item.size = Vector3(0.3, 0.3, 0.3)
+	item.position = base + Vector3(0, 0.1, 0)
+	item.prompt = "E / Lấy lon rỗng"
+	item.on_use = _take_can.bind(info.id)
+	world.add_child(item)
+	var can := _can_mesh(Color(0.12, 0.38, 0.2) if info.get("table", false) else Color(0.7, 0.12, 0.1))
+	can.position = Vector3(0, -0.1, 0)
+	item.visual.add_child(can)
+	can_items[info.id] = item
+
+func _build_breaker() -> void:
+	var box := Node3D.new()
+	box.name = "MainBreaker"
+	box.position = BREAKER
+	world.add_child(box)
+	var grey := _mat(Color(0.5, 0.52, 0.5), 0.0, 0.5)
+	_box(box, Vector3(0.6, 0.8, 0.16), Vector3(0, 0, 0.08), grey)
+	_box(box, Vector3(0.5, 0.18, 0.02), Vector3(0, 0.2, 0.17), _mat(Color(0.95, 0.8, 0.1)))
+	var sign := Label3D.new()
+	sign.text = "⚡ CẦU DAO TỔNG"
+	sign.font_size = 22
+	sign.pixel_size = 0.0022
+	sign.modulate = Color(0.1, 0.1, 0.1)
+	sign.outline_size = 0
+	sign.position = Vector3(0, 0.2, 0.185)
+	box.add_child(sign)
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0, -0.12, 0.2)
+	box.add_child(pivot)
+	_box(pivot, Vector3(0.06, 0.2, 0.06), Vector3(0, 0.1, 0), _mat(Color(0.75, 0.12, 0.1)))
+	breaker_lever = pivot
+	breaker = Item.new()
+	breaker.name = "BreakerUse"
+	breaker.size = Vector3(0.7, 0.9, 0.4)
+	breaker.position = BREAKER + Vector3(0, 0, 0.3)
+	breaker.prompt = "E / Gạt cầu dao tổng"
+	breaker.on_use = _cut_power
+	world.add_child(breaker)
+
+func _build_alarm_clock() -> void:
+	var at := _top(CLOCK_DESK.x, CLOCK_DESK.y)
+	clock_item = Item.new()
+	clock_item.name = "AlarmClock"
+	clock_item.size = Vector3(0.35, 0.3, 0.35)
+	clock_item.position = at + Vector3(0, 0.12, 0)
+	clock_item.on_use = _set_alarm
+	world.add_child(clock_item)
+	var body := MeshInstance3D.new()
+	var drum := CylinderMesh.new()
+	drum.top_radius = 0.07
+	drum.bottom_radius = 0.07
+	drum.height = 0.05
+	body.mesh = drum
+	body.material_override = _mat(Color(0.75, 0.15, 0.12), 0.0, 0.4)
+	body.rotation.x = PI / 2
+	body.position = Vector3(0, -0.04, 0)
+	clock_item.visual.add_child(body)
+	for side in [-1.0, 1.0]:
+		var bell := MeshInstance3D.new()
+		var dome := SphereMesh.new()
+		dome.radius = 0.03
+		dome.height = 0.03
+		dome.is_hemisphere = true
+		bell.mesh = dome
+		bell.material_override = _mat(Color(0.8, 0.75, 0.6), 0.0, 0.9)
+		bell.position = Vector3(side * 0.045, 0.035, 0)
+		bell.rotation.z = -side * 0.5
+		clock_item.visual.add_child(bell)
+	var dial := MeshInstance3D.new()
+	var face := CylinderMesh.new()
+	face.top_radius = 0.06
+	face.bottom_radius = 0.06
+	face.height = 0.005
+	dial.mesh = face
+	dial.material_override = _mat(Color(0.95, 0.93, 0.85))
+	dial.rotation.x = PI / 2
+	dial.position = Vector3(0, -0.04, 0.027)
+	clock_item.visual.add_child(dial)
+	alarm_sound = AudioStreamPlayer3D.new()
+	var ring: AudioStreamWAV = load("res://assets/audio/phone_buzz.wav").duplicate()
+	ring.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	ring.loop_end = ring.data.size() / (2 * (2 if ring.stereo else 1))
+	alarm_sound.stream = ring
+	alarm_sound.unit_size = 8
+	alarm_sound.max_distance = 60
+	alarm_sound.volume_db = 2
+	clock_item.add_child(alarm_sound)
+
+# The hack's progress, on the bar the shed's held breath uses; below 0 hides it.
+func _show_bar(amount: float, text := "") -> void:
+	if amount < 0.0:
+		if showing_bar:
+			night.hud.show_breath(-1.0, "")
+		showing_bar = false
+		return
+	showing_bar = true
+	night.hud.show_breath(amount, text)

@@ -12,13 +12,18 @@ const Guard := preload("res://scripts/security_guard.gd")
 const F1 := 0.05
 const F3 := 7.85
 const GATE_STOP := Vector3(0, F1, 76.2)
-# The guard booth inside the gate. Its back half is the head of the service stairs; the steel
-# door on the yard side is the technical room's.
+# The guard booth inside the gate. Both doors face the gate: the duty window on the south half,
+# the steel door of the technical room (the head of the service stairs) on the north half.
 const BOOTH := Vector3(6.8, F1, 74.5)
-const BOOTH_DOOR := Vector3(5.45, F1, 74.5)
-const DOOR_STAND := Vector3(4.65, F1, 74.5)
+const BOOTH_DOOR := Vector3(5.45, F1, 73.9)
+const DOOR_STAND := Vector3(4.65, F1, 73.9)
 const TOOLBOX := Vector3(5.05, F1, 72.75)
 const RETRY_SPOT := Vector3(2.0, F1, 68.5)
+# Behind the kicked-in door the technical room's floor has caved into the drain below: the
+# player runs in and drops through, straight into the slide (corridor_chute.gd).
+const HOLE := BOOTH + Vector3(-0.35, 0, -0.6)
+const HOLE_RADIUS := 0.45
+const FALL_WALK := 0.7
 # Where he leans out: the third-floor window of block A's hall, facing the yard.
 const WINDOW_Z := 8.45
 const WINDOW_HALF := 16.0
@@ -36,11 +41,15 @@ const HINT := "Cổng bị xích! · Lấy tua vít trong thùng đồ nghề c�
 class Prop extends Node3D:
 	var escape: Node3D
 	var kind := ""
+	# The story mode trims prompts to "E"; the first pick-up of Night 0 spells it out.
+	var keep_interaction_text := false
 	func interaction_text() -> String:
+		if kind == "torch": return "E · Nhặt đèn pin"
 		if kind == "toolbox": return "E · Lấy tua vít"
 		return "E · Tháo ổ khóa" if escape.has_tool else "E · Cửa khóa bằng ổ bắt vít · Cần tua vít"
 	func interact(actor: CharacterBody3D) -> bool:
 		if actor != escape.world.player or actor.get_interaction_target() != self: return false
+		if kind == "torch": return escape.take_desk_torch()
 		return escape.take_tool() if kind == "toolbox" else escape.use_door()
 
 var story: Node3D
@@ -72,11 +81,15 @@ var breaker: Control
 var booth: Node3D
 var booth_door: Node3D
 var door_block: StaticBody3D
+var desk_torch: Node3D
+var desk_glint: OmniLight3D
+var torch_prop: Prop
 var lock_plate: Node3D
 var plate_screws: Array[Node3D] = []
 var toolbox: Prop
 var screwdriver: Node3D
 var door_prop: Prop
+var hole: Node3D
 var beam: SpotLight3D
 var beam_glare: MeshInstance3D
 var beat_clock := 0.0
@@ -107,38 +120,21 @@ func setup(owner_story: Node3D) -> void:
 	_build_ui()
 	reset()
 
-# A small concrete guard booth inside the gate.
+# The guard booth inside the gate: the guard's room faces the yard, the technical room the gate.
 func _build_booth() -> void:
 	booth = Node3D.new()
 	booth.name = "GuardBooth"
 	booth.position = BOOTH
 	add_child(booth)
-	var concrete := StandardMaterial3D.new()
-	concrete.albedo_color = Color(.55,.54,.5)
-	concrete.roughness = .95
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color(.22,.27,.25)
 	steel.metallic = .6
 	steel.roughness = .5
-	for spec in [[Vector3(0,1.3,-1.2),Vector3(2.6,2.6,.2)],[Vector3(0,1.3,1.2),Vector3(2.6,2.6,.2)],[Vector3(1.2,1.3,0),Vector3(.2,2.6,2.6)],
-			[Vector3(-1.2,1.3,-.8),Vector3(.2,2.6,1.0)],[Vector3(-1.2,1.3,.8),Vector3(.2,2.6,1.0)],[Vector3(-1.2,2.35,0),Vector3(.2,.5,.6)],[Vector3(0,2.7,0),Vector3(2.9,.2,2.9)]]:
-		var wall := StaticBody3D.new()
-		wall.position = spec[0]
-		booth.add_child(wall)
-		var mesh := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = spec[1]
-		mesh.mesh = box
-		mesh.material_override = concrete
-		wall.add_child(mesh)
-		var shape := CollisionShape3D.new()
-		var bounds := BoxShape3D.new()
-		bounds.size = spec[1]
-		shape.shape = bounds
-		wall.add_child(shape)
+	_build_shell()
+	_build_guard_room()
 	booth_door = Node3D.new()
 	booth_door.name = "TechnicalRoomDoor"
-	booth_door.position = Vector3(-1.2,0,.3)
+	booth_door.position = Vector3(-1.2,0,-.3)
 	booth.add_child(booth_door)
 	var leaf := MeshInstance3D.new()
 	var plate := BoxMesh.new()
@@ -177,22 +173,23 @@ func _build_booth() -> void:
 		head.position = Vector3(-.008, corner.y*.075, corner.x*.075)
 		lock_plate.add_child(head)
 		plate_screws.append(head)
-	door_prop = _prop("door", Vector3(-1.34,1.05,0), Vector3(.25,1.9,.75))
+	door_prop = _prop("door", Vector3(-1.34,1.05,-.6), Vector3(.25,1.9,.75))
 	booth.add_child(door_prop)
 	var sign := Label3D.new()
 	sign.text = "PHÒNG KỸ THUẬT\nCẤM VÀO"
 	sign.font_size = 34
 	sign.pixel_size = .0032
 	sign.modulate = Color(.9,.75,.3)
-	sign.position = Vector3(-1.32,2.35,0)
+	sign.position = Vector3(-1.32,2.35,-.6)
 	sign.rotation.y = -PI/2
 	booth.add_child(sign)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1,.25,.15)
 	lamp.light_energy = .8
 	lamp.omni_range = 3.5
-	lamp.position = Vector3(-1.6,2.3,0)
+	lamp.position = Vector3(-1.6,2.3,-.6)
 	booth.add_child(lamp)
+	_build_hole()
 	# The toolbox against the booth wall, the screwdriver lying on top where the torch catches it.
 	toolbox = _prop("toolbox", TOOLBOX - BOOTH + Vector3(0,.2,0), Vector3(.6,.5,.4))
 	booth.add_child(toolbox)
@@ -223,6 +220,199 @@ func _build_booth() -> void:
 	glint.omni_range = 1.4
 	glint.position = Vector3(0,.25,0)
 	screwdriver.add_child(glint)
+
+static func _surface(texture: String, tint: Color, scale: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(texture)
+	mat.albedo_color = tint
+	mat.roughness = .92
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE * scale
+	return mat
+
+# Only shown once the door is in: a black mouth in the floor with broken tiles round the lip.
+# shortcut: the yard collider still runs under it, which is fine while the fall is scripted;
+# give it a real cut-out if the player is ever allowed to walk in freely.
+func _build_hole() -> void:
+	hole = Node3D.new()
+	hole.name = "CollapsedFloor"
+	hole.position = HOLE - BOOTH
+	hole.hide()
+	booth.add_child(hole)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color.BLACK
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mouth := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = HOLE_RADIUS
+	disc.bottom_radius = HOLE_RADIUS
+	disc.height = .02
+	mouth.mesh = disc
+	mouth.material_override = dark
+	mouth.position.y = .012
+	hole.add_child(mouth)
+	var rubble := _surface("res://assets/polyhaven_school/floor_tiles_08_diff_1k.jpg", Color(.62,.57,.52), 1.6)
+	for i in range(9):
+		var angle := TAU * i / 9.0 + .3 * sin(i * 2.7)
+		var chunk := _box(hole, Vector3(cos(angle), 0, sin(angle)) * (HOLE_RADIUS + .04) + Vector3.UP * .03,
+				Vector3(.16 + .06 * sin(i * 1.9), .04, .1 + .05 * cos(i * 3.1)), rubble)
+		chunk.rotation = Vector3(.35 * sin(i * 4.3), -angle, .3 * cos(i * 2.1))
+
+# Night 0's descent: the player runs through the burst door and the floor goes. t is seconds
+# since the door burst; the story fades the screen out over the drop.
+func fall_into_hole(t: float) -> void:
+	var p: CharacterBody3D = world.player
+	p.velocity = Vector3.ZERO
+	p.rotation.y = -PI / 2
+	var run := clampf(t / FALL_WALK, 0, 1)
+	var flat := DOOR_STAND.lerp(HOLE, run * (2 - run))
+	var drop := maxf(0.0, t - FALL_WALK)
+	p.global_position = Vector3(flat.x, F1 - 0.5 * 14.0 * drop * drop, flat.z)
+	p.camera.rotation = Vector3(lerpf(-0.05, -1.3, clampf(drop * 2.5, 0, 1)), 0, sin(drop * 9.0) * 0.15 * minf(1, drop * 4))
+	if drop > 0 and drop - get_physics_process_delta_time() <= 0:
+		world.soundscape.at("chair_impact", HOLE + Vector3.UP * .2, -2)
+		world.player.startle = 1
+
+func _solid(at: Vector3, size: Vector3, mat: Material) -> void:
+	var wall := StaticBody3D.new()
+	wall.position = at
+	booth.add_child(wall)
+	_box(wall, Vector3.ZERO, size, mat)
+	var shape := CollisionShape3D.new()
+	var bounds := BoxShape3D.new()
+	bounds.size = size
+	shape.shape = bounds
+	wall.add_child(shape)
+
+# Same 2.6 m footprint as before (the night's guard navigation is baked around it): yellow
+# limewashed walls over a tiled skirting, a concrete roof slab with an overhang, and the duty
+# window facing the gate, the way a real gatehouse watches who comes in.
+func _build_shell() -> void:
+	var plaster := _surface("res://assets/polyhaven_school/painted_plaster_wall_diff_1k.jpg", Color(.96,.84,.56), .7)
+	var tiles := _surface("res://assets/polyhaven_school/floor_tiles_08_diff_1k.jpg", Color(.72,.66,.6), 1.6)
+	var slab := _surface("res://assets/polyhaven_school/dirty_concrete_diff_1k.jpg", Color(.78,.77,.73), .8)
+	# [centre, size, outside]. The gate face (-X) is split around the technical door (z -0.9..-0.3)
+	# and the duty window (z 0.1..1.0, y 1..2); the partition runs east-west between the two rooms.
+	for spec in [[Vector3(0,1.3,-1.2),Vector3(2.6,2.6,.2),true],[Vector3(0,1.3,1.2),Vector3(2.6,2.6,.2),true],[Vector3(1.2,1.3,0),Vector3(.2,2.6,2.6),true],
+			[Vector3(-1.2,1.3,-1.1),Vector3(.2,2.6,.4),true],[Vector3(-1.2,2.35,-.6),Vector3(.2,.5,.6),true],[Vector3(-1.2,1.3,-.1),Vector3(.2,2.6,.4),true],
+			[Vector3(-1.2,.5,.55),Vector3(.2,1.0,.9),true],[Vector3(-1.2,2.3,.55),Vector3(.2,.6,.9),true],[Vector3(-1.2,1.3,1.15),Vector3(.2,2.6,.3),true],
+			[Vector3(0,1.3,-.05),Vector3(2.2,2.6,.1),false]]:
+		var at: Vector3 = spec[0]
+		var size: Vector3 = spec[1]
+		_solid(at, size, plaster)
+		if spec[2] and at.y - size.y * .5 < .01:
+			var skirt := Vector3(size.x + .03, minf(.9, size.y), size.z + .03)
+			_box(booth, Vector3(at.x, skirt.y * .5, at.z), skirt, tiles)
+	_solid(Vector3(0,2.69,0), Vector3(3.2,.16,3.2), slab)
+	_box(booth, Vector3(0,2.6,0), Vector3(3.24,.04,3.24), slab)
+	_box(booth, Vector3(-1.36,.97,.55), Vector3(.22,.06,1.1), slab)
+	var frame := StandardMaterial3D.new()
+	frame.albedo_color = Color(.78,.8,.82)
+	frame.metallic = .7
+	frame.roughness = .35
+	for part in [[Vector3(-1.3,1.98,.55),Vector3(.06,.05,.92)],[Vector3(-1.3,1.02,.55),Vector3(.06,.05,.92)],
+			[Vector3(-1.3,1.5,.11),Vector3(.06,1.0,.05)],[Vector3(-1.3,1.5,.99),Vector3(.06,1.0,.05)],[Vector3(-1.3,1.5,.55),Vector3(.06,1.0,.04)]]:
+		_box(booth, part[0], part[1], frame)
+	# The left pane is shut, the right one slid behind it: the open half is the one to reach through.
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(.55,.68,.72,.22)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.metallic = .2
+	glass.roughness = .05
+	_box(booth, Vector3(-1.29,1.5,.33), Vector3(.01,.94,.42), glass)
+	_box(booth, Vector3(-1.25,1.5,.33), Vector3(.01,.94,.42), glass)
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(.16,.17,.16)
+	iron.roughness = .6
+	for i in 4:
+		_box(booth, Vector3(-1.37,1.5,.25 + i * .2), Vector3(.018,1.0,.018), iron)
+	var board := StandardMaterial3D.new()
+	board.albedo_color = Color(.95,.94,.9)
+	_box(booth, Vector3(-1.33,2.3,.55), Vector3(.03,.28,.86), board)
+	var sign := Label3D.new()
+	sign.text = "BẢO VỆ"
+	sign.font_size = 64
+	sign.pixel_size = .0034
+	sign.modulate = Color(.66,.12,.1)
+	sign.outline_size = 0
+	sign.position = Vector3(-1.352,2.3,.55)
+	sign.rotation.y = -PI / 2
+	booth.add_child(sign)
+
+# The duty room, seen through the window: a counter under it with the log book, a cup of tea and
+# the torch, a plastic stool, a calendar and the keys on the partition, the tube lamp off.
+func _build_guard_room() -> void:
+	var wood := _surface("res://assets/polyhaven_school/rough_wood_diff_1k.jpg", Color(.62,.44,.3), 1.2)
+	_box(booth, Vector3(-.86,.985,.55), Vector3(.46,.04,1.06), wood)
+	_box(booth, Vector3(-.64,.48,.55), Vector3(.03,.96,1.06), wood)
+	var cover := StandardMaterial3D.new()
+	cover.albedo_color = Color(.18,.33,.52)
+	_box(booth, Vector3(-.88,1.02,.28), Vector3(.22,.03,.26), cover)
+	var paper := StandardMaterial3D.new()
+	paper.albedo_color = Color(.92,.9,.84)
+	_box(booth, Vector3(-.88,1.037,.28), Vector3(.2,.004,.24), paper)
+	var cup := MeshInstance3D.new()
+	var mug := CylinderMesh.new()
+	mug.top_radius = .035
+	mug.bottom_radius = .03
+	mug.height = .09
+	cup.mesh = mug
+	cup.material_override = paper
+	cup.position = Vector3(-.8,1.05,.52)
+	booth.add_child(cup)
+	desk_torch = Guard.torch_mesh()
+	desk_torch.name = "DeskTorch"
+	desk_torch.position = Vector3(-.93,1.035,.8)
+	desk_torch.rotation = Vector3(PI / 2, 0, -.35)
+	booth.add_child(desk_torch)
+	# Switched off: a plain lens, and a faint glint so it can be found in the dark.
+	var lens := StandardMaterial3D.new()
+	lens.albedo_color = Color(.75,.78,.8)
+	lens.metallic = .8
+	lens.roughness = .15
+	desk_torch.get_child(0).material_override = lens
+	desk_glint = OmniLight3D.new()
+	desk_glint.light_color = Color(1,.88,.65)
+	desk_glint.light_energy = .3
+	desk_glint.omni_range = 1.2
+	desk_glint.position = Vector3(-.95,1.3,.8)
+	booth.add_child(desk_glint)
+	# Reached through the open half of the window; nothing in the window has collision.
+	torch_prop = _prop("torch", desk_torch.position, Vector3(.4,.25,.4))
+	torch_prop.keep_interaction_text = true
+	booth.add_child(torch_prop)
+	var plastic := StandardMaterial3D.new()
+	plastic.albedo_color = Color(.7,.14,.12)
+	plastic.roughness = .45
+	var stool := MeshInstance3D.new()
+	var seat := CylinderMesh.new()
+	seat.top_radius = .15
+	seat.bottom_radius = .19
+	seat.height = .45
+	stool.mesh = seat
+	stool.material_override = plastic
+	stool.position = Vector3(-.4,.225,.6)
+	booth.add_child(stool)
+	_box(booth, Vector3(1.095,1.6,.75), Vector3(.01,.36,.26), paper)
+	_box(booth, Vector3(1.093,1.75,.75), Vector3(.01,.07,.26), plastic)
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(.78,.62,.25)
+	brass.metallic = .9
+	brass.roughness = .3
+	_box(booth, Vector3(.35,1.62,.01), Vector3(.16,.02,.02), cover)
+	for i in 3:
+		_box(booth, Vector3(.3 + i * .05,1.55 - i * .015,.02), Vector3(.02,.07,.01), brass)
+	var tube := MeshInstance3D.new()
+	var rod := CylinderMesh.new()
+	rod.top_radius = .02
+	rod.bottom_radius = .02
+	rod.height = .9
+	tube.mesh = rod
+	tube.material_override = paper
+	tube.rotation.z = PI / 2
+	tube.position = Vector3(0,2.55,.55)
+	booth.add_child(tube)
 
 func _box(parent: Node3D, at: Vector3, dimensions: Vector3, mat: Material) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -368,10 +558,25 @@ func reset() -> void:
 func _reset_props() -> void:
 	booth_door.rotation.y = 0
 	door_block.get_child(0).disabled = false
+	hole.hide()
 	lock_plate.show()
 	for head in plate_screws: head.show()
 	screwdriver.show()
 	_set_live(false)
+
+# Night 0 begins empty-handed, with the torch on the guard's desk.
+func set_desk_torch(available: bool) -> void:
+	desk_torch.visible = available
+	desk_glint.visible = available
+	torch_prop.get_node("Interaction").collision_layer = 16 if available else 0
+
+func take_desk_torch() -> bool:
+	if not world.player.add_item("torch"):
+		return false
+	world.player.select_item("torch")
+	set_desk_torch(false)
+	world.soundscape.cue("pickup", -8)
+	return true
 
 func _set_live(value: bool) -> void:
 	for item in [toolbox, door_prop]:
@@ -500,6 +705,7 @@ func _finish() -> void:
 	story.fear.clear()
 	booth_door.rotation.y = -1.6
 	door_block.get_child(0).disabled = true
+	hole.show()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	world.soundscape.at("door_bang", BOOTH_DOOR + Vector3.UP, -2)
 	p.camera.rotation = Vector3.ZERO

@@ -68,6 +68,7 @@ func setup(school: Node3D, progression: Node3D) -> void:
 	_build_leak()
 	_build_cabinet()
 	_build_stall_doors()
+	_build_stall_fittings()
 	swarm = preload("res://scripts/insect_swarm.gd").new()
 	add_child(swarm)
 	swarm.setup(world)
@@ -148,6 +149,9 @@ func _build_shards() -> void:
 		shard.size = Vector3(s, s * rng.randf_range(0.8, 1.8), 0.004)
 		var on_counter := i < 12
 		var pos := Vector3(rng.randf_range(7.25, 7.7), FLOOR + 0.87, BASINS[BROKEN_BASIN] + rng.randf_range(-0.6, 0.6)) if on_counter else Vector3(rng.randf_range(7.8, 9.6), FLOOR + 0.022, BASINS[BROKEN_BASIN] + rng.randf_range(-1.3, 1.3))
+		# Shards over the bowl opening fall into the bowl (build_map.gd furnish_washbasins).
+		if on_counter and pos.x > 7.29 and pos.x < 7.61 and absf(pos.z - BASINS[BROKEN_BASIN]) < 0.23:
+			pos = Vector3(lerpf(7.45, pos.x, 0.4), FLOOR + 0.715, lerpf(BASINS[BROKEN_BASIN], pos.z, 0.4))
 		var piece := _mesh(shards, shard, pos, glass)
 		piece.rotation = Vector3(-PI / 2 + rng.randf_range(-0.12, 0.12), rng.randf() * TAU, rng.randf() * TAU)
 	# The bigger glints, so the mess reads in torchlight from the door.
@@ -165,7 +169,7 @@ func _build_shards() -> void:
 func _build_leak() -> void:
 	spray = CPUParticles3D.new()
 	spray.name = "TapSpray"
-	spray.position = Vector3(WALL_X + 0.2, FLOOR + 1.08, BASINS[BROKEN_BASIN])
+	spray.position = Vector3(WALL_X + 0.215, FLOOR + 1.01, BASINS[BROKEN_BASIN]) # the tap nozzle
 	spray.amount = 90
 	spray.lifetime = 0.55
 	spray.direction = Vector3(1, 0.35, 0)
@@ -369,6 +373,98 @@ func _build_stall_doors() -> void:
 		hinge.set_meta("open", true)
 		hinge.set_meta("swing", float(STALL_OPEN[i]))
 		stall_doors.append(hinge)
+
+# The baked stalls are bare slabs round a boxy prop toilet. This swaps the prop for a built
+# pedestal toilet and gives the partitions the aluminium edges and feet of real cubicles.
+# The baked toilet collision stays: the new toilet sits on the same footprint.
+func _build_stall_fittings() -> void:
+	_hide_baked_toilets()
+	var chrome := _mat(Color(0.74, 0.76, 0.77), 0.85, 0.3)
+	var ceramic := _mat(Color(0.86, 0.86, 0.82), 0.0, 0.22)
+	var seat := _mat(Color(0.80, 0.80, 0.76), 0.0, 0.5)
+	var water := _mat(Color(0.20, 0.25, 0.25), 0.0, 0.05)
+	var trim := BoxMesh.new()
+	trim.size = Vector3(0.05, 1.9, 0.08)
+	var foot := CylinderMesh.new()
+	foot.top_radius = 0.022
+	foot.bottom_radius = 0.035
+	foot.height = 0.1
+	for i in range(STALL_COUNT + 1):
+		var z := STALL_FIRST_Z + i * STALL_WIDTH
+		_mesh(self, trim, Vector3(STALL_FRONT_X, FLOOR + 1.05, z), chrome)
+		_mesh(self, foot, Vector3(STALL_FRONT_X + 0.08, FLOOR + 0.05, z), chrome)
+	for i in range(STALL_COUNT):
+		_build_toilet(Vector3(STALL_BACK_X - 0.45, FLOOR, STALL_FIRST_Z + (i + 0.5) * STALL_WIDTH), ceramic, seat, water, chrome)
+		var hinge := stall_doors[i]
+		var hinge_pin := CylinderMesh.new()
+		hinge_pin.top_radius = 0.015
+		hinge_pin.bottom_radius = 0.015
+		hinge_pin.height = 0.12
+		for y in [0.35, 1.7]:
+			_mesh(hinge, hinge_pin, Vector3(-0.03, y, 0.02), chrome)
+	# The baked stall numbers floated where the doors swing; nothing in play refers to them.
+	for node in world.get_node("Architecture").find_children("*", "Label3D", true, false):
+		var spot: Vector3 = node.global_position
+		if node.text.is_valid_int() and absf(spot.x - STALL_FRONT_X) < 0.2 and absf(spot.y - FLOOR - 1.75) < 0.2:
+			node.queue_free()
+
+func _hide_baked_toilets() -> void:
+	var room := AABB(Vector3(ROOM.x - ROOM_SIZE.x * 0.5, FLOOR - 0.5, ROOM.z - ROOM_SIZE.y * 0.5), Vector3(ROOM_SIZE.x, 3.0, ROOM_SIZE.y))
+	# Editor map: the prop pivots still hold their models.
+	for pivot in world.get_node("Furniture").get_children():
+		if pivot.name.begins_with("Toilet") and room.has_point(pivot.global_position):
+			pivot.visible = false
+	# Runtime map: the models are batched into MultiMeshes; the toilet texture marks theirs.
+	var runtime := world.get_node_or_null("RuntimeGeometry")
+	if runtime == null:
+		return
+	for batch in runtime.get_children():
+		if not batch is MultiMeshInstance3D:
+			continue
+		var mat := (batch as MultiMeshInstance3D).material_override as BaseMaterial3D
+		if mat != null and mat.albedo_texture != null and mat.albedo_texture.resource_path.ends_with("toilet_House_Props_Diffuse.png") and room.has_point(batch.global_transform * batch.get_aabb().get_center()):
+			batch.visible = false
+
+# A plain pedestal toilet with a cistern against the back wall, facing the stall door (-x).
+func _build_toilet(at: Vector3, ceramic: Material, seat: Material, water: Material, chrome: Material) -> void:
+	var toilet := Node3D.new()
+	toilet.name = "StallToilet"
+	toilet.position = at
+	add_child(toilet)
+	var base := CylinderMesh.new()
+	base.top_radius = 0.15
+	base.bottom_radius = 0.12
+	base.height = 0.36
+	_mesh(toilet, base, Vector3(-0.1, 0.18, 0), ceramic).scale = Vector3(1.3, 1, 1)
+	var bowl := CylinderMesh.new()
+	bowl.top_radius = 0.2
+	bowl.bottom_radius = 0.15
+	bowl.height = 0.06
+	_mesh(toilet, bowl, Vector3(-0.14, 0.39, 0), ceramic).scale = Vector3(1.25, 1, 1)
+	var pool := CylinderMesh.new()
+	pool.top_radius = 0.12
+	pool.bottom_radius = 0.12
+	pool.height = 0.005
+	_mesh(toilet, pool, Vector3(-0.16, 0.42, 0), water).scale = Vector3(1.25, 1, 1)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.13
+	ring.outer_radius = 0.2
+	_mesh(toilet, ring, Vector3(-0.14, 0.43, 0), seat).scale = Vector3(1.25, 0.18, 1)
+	# Lid up against the cistern.
+	var lid := BoxMesh.new()
+	lid.size = Vector3(0.025, 0.42, 0.38)
+	_mesh(toilet, lid, Vector3(0.065, 0.66, 0), seat).rotation.z = 0.08
+	var tank := BoxMesh.new()
+	tank.size = Vector3(0.2, 0.38, 0.46)
+	_mesh(toilet, tank, Vector3(0.18, 0.64, 0), ceramic)
+	var tank_lid := BoxMesh.new()
+	tank_lid.size = Vector3(0.23, 0.03, 0.49)
+	_mesh(toilet, tank_lid, Vector3(0.18, 0.845, 0), ceramic)
+	var button := CylinderMesh.new()
+	button.top_radius = 0.03
+	button.bottom_radius = 0.03
+	button.height = 0.012
+	_mesh(toilet, button, Vector3(0.18, 0.865, 0), chrome)
 
 func stall_open(index: int) -> bool:
 	return bool(stall_doors[index].get_meta("open"))

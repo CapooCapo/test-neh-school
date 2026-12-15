@@ -2,10 +2,14 @@ extends Node3D
 
 enum Stage { ROOM_LURE, NOISE_UPSTAIRS, CABINET_SCARE, MIRROR_FOUND, HIDE, STEALTH, PHOTO_EVIDENCE, ESCAPE_RUN, GATE_BREAK, BASEMENT_DESCENT, CORRIDOR_RUN, SURVIVE_NIGHT, COMPLETE }
 const MIRROR_TO_CALL := 0.4
-const DESCENT_SECONDS := 1.8
+const DESCENT_SECONDS := 1.6
 const CLIP_SPOT := Vector3(14.2, 0.05, 3.3)
 const CRASH_DELAY := 1.3
 const RESTROOM := 203
+# Night 0 is always played as Peter.
+const PLAYER_NAME := "Peter"
+const TYPE_SPEED := 40.0 # characters per second
+const OPENING_LINE_AT := 1.5
 var world: Node3D
 var stage := Stage.ROOM_LURE
 var evidence := {}
@@ -18,6 +22,7 @@ var window_lure: Node3D
 var guard_part: Node3D
 var subtitle_label: Label
 var subtitle_clock := 0.0
+var subtitle_typed := 0.0
 var escape: Node3D
 var fear: CanvasLayer
 var stage_time := 0.0
@@ -25,6 +30,8 @@ var blink_time := 0.0
 var blackout := false
 var power_surge := false
 var briefing_complete := false
+# The cement chapter: no Night 0 chain, every door opens.
+var free_roam := false
 var stairs_open := false
 var panel: PanelContainer
 var heading: Label
@@ -125,10 +132,11 @@ func make_interactable(kind: String, pos: Vector3) -> Node3D:
 	return item
 
 func panel_visible() -> bool:
+	if free_roam and world.cement_night != null and world.cement_night.ui_open(): return true
 	return panel != null and panel.visible
 
 func narrative_paused() -> bool:
-	return false
+	return free_roam and world.cement_night != null and world.cement_night.ui_open()
 
 func tutorial_active() -> bool:
 	return world.survival.active and stage < Stage.SURVIVE_NIGHT
@@ -139,10 +147,12 @@ func camera_allowed() -> bool:
 	return not tutorial_active() or stage == Stage.PHOTO_EVIDENCE and guard_part.part == guard_part.Part.PHOTO
 
 func controls_player() -> bool:
+	if free_roam and world.cement_night != null and world.cement_night.locks_player(): return true
 	return runner.active or escape.locks_player() or restroom.locks_player() or guard_part.locks_player() or stage == Stage.BASEMENT_DESCENT
 
 func room_available(number: int) -> bool:
 	# During the tail block B's top-floor rooms are open; on the way out every room is.
+	if free_roam: return true
 	return number == 103 or number == RESTROOM and stage >= Stage.NOISE_UPSTAIRS or number in [1301, 1302, 1303] and stage in [Stage.STEALTH, Stage.PHOTO_EVIDENCE] or stage == Stage.ESCAPE_RUN
 
 func door_locked(_room_number: int) -> bool:
@@ -155,6 +165,7 @@ func can_cross_midnight() -> bool:
 	return stage == Stage.BASEMENT_DESCENT and stage_time >= DESCENT_SECONDS or briefing_complete
 
 func current_goal() -> String:
+	if free_roam and world.cement_night != null: return world.cement_night.goal()
 	match stage:
 		Stage.ROOM_LURE: return "Khám phá ngôi trường"
 		Stage.NOISE_UPSTAIRS: return "Tiếng kính vỡ ngay trên lầu · Nước đang rỉ xuống trần"
@@ -165,7 +176,7 @@ func current_goal() -> String:
 		Stage.PHOTO_EVIDENCE: return "Chụp lại giấy tờ bác bảo vệ đang dọn"
 		Stage.ESCAPE_RUN: return "BỊ PHÁT HIỆN · Lẻn ra cổng chính, đừng để bác bảo vệ bắt"
 		Stage.GATE_BREAK: return "Cổng khóa · Phá cửa phòng kỹ thuật trước khi bác ấy xuống tới nơi"
-		Stage.BASEMENT_DESCENT: return "Chạy xuống hầm kỹ thuật"
+		Stage.BASEMENT_DESCENT: return "Sàn phòng kỹ thuật sụp!"
 		Stage.CORRIDOR_RUN: return "CHẠY! · WASD di chuyển · SHIFT chạy · SPACE nhảy · CTRL trượt khi lấy đà"
 		Stage.SURVIVE_NIGHT: return "Trụ tới 06:00 · Đừng để bác bảo vệ bắt cả nhóm"
 	return "Bình minh · Đêm 1 kết thúc"
@@ -189,6 +200,12 @@ func reset() -> void:
 	stage_time = 0
 	blink_time = 0
 	evidence.clear()
+	# Night 0 is looted: only Peter's phone in his pocket. The torch waits on the guard's desk,
+	# the chalk lies about the school.
+	world.player.inventory.assign(["camera", "", "", "", "", ""])
+	world.player.camera_is_phone = true
+	world.player.select_slot(world.player.EMPTY_HANDS)
+	escape.set_desk_torch(true)
 	briefing_complete = false
 	# The prologue no longer locks the staircase; doors keep the order instead.
 	stairs_open = true
@@ -225,6 +242,7 @@ func collect_clip() -> void:
 	evidence["clip"] = true
 	record_evidence(0)
 	clip.set_available(false)
+	say("Cái cài tóc này... giống hệt của An.")
 	stage = Stage.NOISE_UPSTAIRS
 	stage_time = 0
 
@@ -233,6 +251,7 @@ func mirror_falls() -> void:
 	restroom.shatter()
 	# The lamp shivers with the slab and dust sifts down through its light.
 	window_lure.buzz = 0.6
+	say("Tiếng gì vậy? Hình như nó phát ra từ lầu trên thì phải...", 3.0)
 
 func open_cabinet() -> bool:
 	if stage != Stage.NOISE_UPSTAIRS or not restroom.broken: return false
@@ -267,6 +286,7 @@ func on_photo(framed: bool) -> void:
 	guard_part.guard.whistle_now()
 
 func hear_noise(at: Vector3, radius: float, source: String) -> void:
+	if free_roam and world.cement_night != null: world.cement_night.hear(at, radius, source)
 	if guard_part != null and guard_part.active(): guard_part.guard.hear(at, radius, source)
 
 func photo_taken() -> void:
@@ -292,14 +312,24 @@ func enter_basement() -> void:
 
 func subtitle(speaker: String, text: String, seconds := 2.6) -> void:
 	subtitle_label.text = "%s: %s" % [speaker, text] if speaker != "" else text
+	# The speaker's name shows at once; only the line itself types out.
+	subtitle_typed = subtitle_label.text.length() - text.length()
+	subtitle_label.visible_characters = int(subtitle_typed)
 	subtitle_label.show()
-	subtitle_clock = seconds
+	subtitle_clock = seconds + text.length() / TYPE_SPEED
+
+func say(text: String, seconds := 2.6) -> void:
+	subtitle(PLAYER_NAME, text, seconds)
 
 func begin_first_chase() -> void:
 	preload("res://scripts/game_progress.gd").mark("corridor")
+	# From the hole in the technical room the player lands straight in the drain slide; the
+	# chapter menu still starts at the head of the tunnels.
+	var from_hole := stage == Stage.BASEMENT_DESCENT
 	stage = Stage.CORRIDOR_RUN
 	stage_time = 0
-	runner.start()
+	if from_hole: runner.start_in_chute()
+	else: runner.start()
 
 # The jump into the reservoir is not the end of the dream: Peter comes up in the dream shore
 # (scenes/dream_shore.tscn) and wakes at home only after reaching the gate there.
@@ -358,6 +388,10 @@ func bypass_for_test() -> void:
 	lure_light.hide()
 	crash_sound.stop()
 	runner.restore_pose()
+	# Past the investigation the torch has long been picked up; Night 1 brings the camera.
+	escape.set_desk_torch(false)
+	world.player.add_item("torch")
+	world.player.camera_is_phone = false
 
 func tick_player(delta: float) -> void:
 	if runner.active: runner.tick(delta)
@@ -367,7 +401,9 @@ func tick_player(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not world.simulation_active() or not world.survival.active: return
 	stage_time += delta
-	if stage == Stage.NOISE_UPSTAIRS and stage_time >= CRASH_DELAY and not restroom.broken:
+	if stage == Stage.ROOM_LURE and stage_time >= OPENING_LINE_AT and stage_time - delta < OPENING_LINE_AT:
+		say("Tối quá, chẳng thấy được gì... phải đi tìm đèn pin mới được. Chắc phòng bác bảo vệ sẽ có.", 4.0)
+	elif stage == Stage.NOISE_UPSTAIRS and stage_time >= CRASH_DELAY and not restroom.broken:
 		mirror_falls()
 	elif stage == Stage.MIRROR_FOUND and stage_time >= MIRROR_TO_CALL:
 		begin_guard()
@@ -378,8 +414,9 @@ func _physics_process(delta: float) -> void:
 			stage = parts[guard_part.part]
 			stage_time = 0
 	if stage == Stage.BASEMENT_DESCENT:
-		# Down the service stairs in the dark; the tunnel's red lamps come up out of it.
-		fear.fade = clampf(stage_time / (DESCENT_SECONDS * 0.6), 0, 1)
+		# Through the burst door and down the hole in the floor, the screen going black as they drop.
+		escape.fall_into_hole(stage_time)
+		fear.fade = clampf((stage_time - escape.FALL_WALK - 0.05) / 0.45, 0, 1)
 		if stage_time >= DESCENT_SECONDS:
 			fear.fade = 0.0
 			world.survival.begin_midnight()
@@ -388,12 +425,15 @@ func _process(delta: float) -> void:
 	var paused: bool = not world.simulation_active()
 	if subtitle_clock > 0.0 and not paused:
 		subtitle_clock -= delta
+		subtitle_typed += delta * TYPE_SPEED
+		subtitle_label.visible_characters = int(subtitle_typed)
 		if subtitle_clock <= 0.0: subtitle_label.hide()
 	crash_sound.stream_paused = paused
 	if world.survival.finished: stage = Stage.COMPLETE
 
 func _input(event: InputEvent) -> void:
-	if panel_visible() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	# Only its own panel: the cement chapter's screens (counted in panel_visible) close themselves.
+	if panel != null and panel.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		close()
 		get_viewport().set_input_as_handled()
 

@@ -163,16 +163,27 @@ func up_at(at: Vector3) -> Vector3:
 # `blade` makes a grass blade mesh with that many segments; `share` is the graphics setting's
 # share of grass. Both come from dream_meadow.gd so the box's grass is the meadow's.
 func build(blade: Callable, share: float, near_end: float) -> void:
+	for step in build_steps(blade, share, near_end):
+		step.call()
+
+# The same build cut into pieces, run in order, so a loading screen can draw between them.
+func build_steps(blade: Callable, share: float, near_end: float) -> Array[Callable]:
+	# Made now so its own steps can be listed; it joins the fair (built by then) in _add_crowd.
+	crowd = Crowd.new()
+	crowd.name = "Crowd"
+	crowd.process_mode = Node.PROCESS_MODE_DISABLED
+	var steps: Array[Callable] = [_start_build, _ground, _grass.bind(blade, share, near_end), _fair, _fair_coaster, _fair_rides, _fair_sky, _add_crowd]
+	steps.append_array(crowd.build_steps())
+	steps.append_array([_path, _house, _bulb_strings, _finish_build])
+	return steps
+
+func _start_build() -> void:
 	fair_s = arc + FAIR_AT
 	house_s = 2.0 * arc + wall + HOUSE_AT
 	paving = _textured(PAVING, 1.0)
 	paving.albedo_color = Color(0.95, 0.88, 0.8)
-	_ground()
-	_grass(blade, share, near_end)
-	_fair()
-	_path()
-	_house()
-	_bulb_strings()
+
+func _finish_build() -> void:
 	music = AudioStreamPlayer3D.new()
 	var loop: AudioStreamOggVorbis = load(MUSIC)
 	loop.loop = true
@@ -445,10 +456,14 @@ func _fair() -> void:
 	wheel.rotation.y = deg_to_rad(WHEEL_TURN)
 	fair.add_child(wheel)
 	wheel.build()
+
+func _fair_coaster() -> void:
 	coaster = Coaster.new()
 	coaster.name = "RollerCoaster"
 	fair.add_child(coaster)
 	coaster.build()
+
+func _fair_rides() -> void:
 	_carousel(Vector3(15, 0, 10))
 	_big_top(Vector3(20, 0, -21))
 	_swing_ride(Vector3(-14, 0, 16))
@@ -503,6 +518,8 @@ func _fair() -> void:
 	swing_mark.name = "GameSwing"
 	swing_mark.position = Vector3(-14, 0, 16)
 	fair.add_child(swing_mark)
+
+func _fair_sky() -> void:
 	for plan in [["hot_air_balloon_red", Vector3(-34, 30, -46), 14.0], ["hot_air_balloon_blue", Vector3(40, 38, -22), 12.0], ["hot_air_balloon_red", Vector3(12, 46, 16), 10.0],
 			["hot_air_balloon_blue", Vector3(-46, 40, 20), 11.0], ["hot_air_balloon_red", Vector3(30, 54, 40), 9.0]]:
 		var balloon := _fit(plan[0], plan[2])
@@ -510,11 +527,9 @@ func _fair() -> void:
 		fair.add_child(balloon)
 		balloons.append({"node": balloon, "home": plan[1], "phase": balloons.size() * 2.1})
 	_fireworks()
-	crowd = Crowd.new()
-	crowd.name = "Crowd"
-	crowd.process_mode = Node.PROCESS_MODE_DISABLED
+
+func _add_crowd() -> void:
 	fair.add_child(crowd)
-	crowd.build()
 
 # A chair-o-plane: a striped canopy turning on a tall mast, twelve seats on long chains flung out
 # as it spins.

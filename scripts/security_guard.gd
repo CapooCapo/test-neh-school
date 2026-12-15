@@ -64,6 +64,11 @@ var hunting := false
 var catch_on_sight := true
 # While he is running someone down, a noise does not turn him aside.
 var deaf := false
+# How fast he walks from patrol stop to patrol stop (faster once he is on his guard).
+var patrol_pace := HUNT_WALK
+# How far noises alone can raise `awareness`. Below 1.0 (Night 2) a sound makes him look, but only
+# his own eyes on the player catch them.
+var hearing_cap := 1.0
 
 # Recorded hard-soled steps on stone (assets/audio/guard_steps, CC0), never the same twice running.
 static func shoe_steps() -> AudioStreamRandomizer:
@@ -192,6 +197,7 @@ func stop() -> void:
 	sensing = false
 	awareness = 0.0
 	sees_player = false
+	hearing_cap = 1.0
 	sweep = 0.0
 	hide()
 	set_process(false)
@@ -283,7 +289,7 @@ func _next() -> void:
 	if tasks.is_empty() and not patrol.is_empty():
 		var stop: Dictionary = patrol[patrol_index % patrol.size()]
 		patrol_index += 1
-		tasks.append(goto(stop.at, HUNT_WALK))
+		tasks.append(goto(stop.at, patrol_pace))
 		tasks.append(wait(stop.look, "look_around", true))
 	if tasks.is_empty():
 		task = {}
@@ -367,7 +373,7 @@ func hear(at: Vector3, radius: float, source: String) -> void:
 	var distance := global_position.distance_to(at)
 	if distance > reach: return
 	var gain := (1.0 - distance / reach) * HEAR_GAIN * (1.6 if source == "glass" else 1.0)
-	awareness = minf(1.0, awareness + gain)
+	awareness = maxf(awareness, minf(hearing_cap, awareness + gain))
 	if heard_clock <= 0.0 and not deaf:
 		heard_clock = 3.0
 		investigate(at)

@@ -154,7 +154,6 @@ var at_ledge := false
 var chute: Node3D
 var fx: Node
 var music: AudioStreamPlayer
-var music_bed: AudioStreamPlayer
 var breathing: AudioStreamPlayer
 var underwater: AudioStreamPlayer
 var bubbles: AudioStreamPlayer
@@ -198,7 +197,6 @@ func setup(owner_story: Node3D) -> void:
 	world = story.world
 	position = ORIGIN
 	name = "ServiceTunnels"
-	music_bed = _music_layer("res://assets/music/dark_ambience_gabovitch.ogg", -12.0)
 	music = _music_layer("res://assets/music/chase_wolfgang.ogg", -22.0)
 	breathing = AudioStreamPlayer.new()
 	breathing.stream = story.loop_wav("res://assets/audio/corridor/panting.wav")
@@ -1214,10 +1212,17 @@ func start() -> void:
 	p.camera.far = 120
 	p.stamina = p.MAX_STAMINA
 	p.sprint_exhausted = false
-	music_bed.play()
 	music.play()
 	breathing.play()
 	_restart_at(0)
+
+# Night 0's story way in: through the caved-in floor of the gate booth's technical room straight
+# into the drain slide, landing on the lower level (chute_landed). The stair door never opens.
+func start_in_chute() -> void:
+	start()
+	_guard_off()
+	door_clock = -1.0
+	chute.enter(0)
 
 var previous_flashlight := false
 
@@ -1260,7 +1265,7 @@ func reset() -> void:
 		water_tint.hide()
 		water_tint.color.a = 0.0
 	if hint != null: hint.text = ""
-	for audio in [music, music_bed, breathing, chase_steps, snarls, underwater, bubbles, splash]:
+	for audio in [music, breathing, chase_steps, snarls, underwater, bubbles, splash]:
 		if audio != null: audio.stop()
 	hide()
 
@@ -1900,7 +1905,7 @@ func _begin_drown() -> void:
 	drown_from.y = water_y - 1.0
 	p.velocity = Vector3.ZERO
 	p.flashlight.hide()
-	for audio in [music, music_bed, breathing, chase_steps]: audio.stop()
+	for audio in [music, breathing, chase_steps]: audio.stop()
 	splash.volume_db = 0.0
 	splash.play()
 	var at_surface := to_local(p.global_position)
@@ -2032,13 +2037,13 @@ func _input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	var paused: bool = not world.simulation_active()
-	for audio in [music, music_bed, breathing, underwater, bubbles]:
+	for audio in [music, breathing, underwater, bubbles]:
 		if audio != null: audio.stream_paused = paused
 	if paused and guard != null and guard.visible: guard.model.animation.speed_scale = 0
 
 func _exit_tree() -> void:
 	_go_under(false)
-	for audio in [music, music_bed, breathing, underwater, bubbles, splash]:
+	for audio in [music, breathing, underwater, bubbles, splash]:
 		if audio != null:
 			audio.stream_paused = false
 			audio.stop()

@@ -5,6 +5,9 @@ const WALKER_LOOKS := ["Female_Adult_05", "Male_Adult_01", "Female_Adult_02", "M
 const WALK_ROADS := ["Đường Cổ Đằng", "Phố Chợ", "Đường Bến Trầu", "Phố Hàng Cau", "Phố Lò Than"]
 const WALK_SPEED := 1.25
 const AWAKE_RANGE := 110.0
+# Walkers keep this far from an obstacle's edge, and start stepping aside this far before it.
+const CLEARANCE := 0.35
+const SIDESTEP_RAMP := 1.4
 const SPEAKER_SECONDS := 75.0
 const SPEAKER := ["Loa phường: Bà con khu phố Bến Trầu chú ý, chiều nay cúp nước từ 14 giờ.", "Loa phường: Đề nghị không phơi quần áo màu sặc sỡ ở ban công mặt phố.", "Loa phường: Ai đánh rơi con ngỗng ở cổng chung cư, xin đến nhận.", "Loa phường: Khuyến cáo bà con không vào khu trường NEH sau khi trời tối.", "Loa phường: Cúp điện đêm nay. Đèn ở Trường NEH mà sáng thì không phải do điện lực."]
 const ACTIVITIES := [
@@ -18,6 +21,7 @@ const ACTIVITIES := [
 const FISH_SPOT := Vector3(63, 0, 28)
 var world: Node3D
 var walkers: Array = []
+var obstacles: Array = []       # {"at": Vector2, "radius": float}: things on the pavement walkers go round
 var speaker_clock := 40.0
 var rng := RandomNumberGenerator.new()
 
@@ -31,11 +35,7 @@ func start_activities() -> void:
 		var spot: Vector2 = lot.front + lot.normal * entry.inward
 		world.add_interaction(Vector3(spot.x, 0, spot.y), entry.label, do.bind(entry))
 	world.add_interaction(FISH_SPOT, "Câu cá sông Trầu · 30 phút", fish)
-	var cart: Node3D = load("res://assets/polyhaven_town/models/CoffeeCart_01/CoffeeCart_01.gltf").instantiate()
-	world.add_child(cart)
-	var lot: Dictionary = world.plan.place_lot("cafe")
-	var at: Vector2 = lot.front - lot.normal * 1.2 + Vector2(-lot.normal.y, lot.normal.x) * 5.5
-	cart.global_position = Vector3(at.x, world.plan.ground(at), at.y)
+	# The café's coffee is made at Bơ Tồ's bar counter (bartender_job.gd), so there is no separate cart.
 
 func _spawn_walkers() -> void:
 	for n in range(WALKER_LOOKS.size()):
@@ -48,6 +48,47 @@ func _spawn_walkers() -> void:
 		walkers.append({"body": person, "road": road, "at": float(index), "way": 1.0 if n % 2 == 0 else -1.0, "side": 1.0 if n % 3 == 0 else -1.0})
 		_place(walkers[-1], 0.0)
 
+# Something standing on the pavement (the bar counter, its board): walkers step round it on the road side.
+func add_obstacle(at: Vector3, radius: float) -> void:
+	obstacles.append({"at": Vector2(at.x, at.z), "radius": radius})
+
+# How far toward the road a walker on this lane has to move at `spot` to clear every obstacle. The clear
+# offset is eased in over SIDESTEP_RAMP before and after, so they curve round instead of jumping; it is
+# never less than what clears the obstacles right where they are.
+func sidestep(spot: Vector2, tangent: Vector2, outward: Vector2) -> float:
+	var close := false
+	for block in obstacles:
+		if spot.distance_to(block.at) < block.radius + CLEARANCE + SIDESTEP_RAMP + 1.0:
+			close = true
+			break
+	if not close:
+		return 0.0
+	var push := 0.0
+	for n in range(-6, 7):
+		var shift := SIDESTEP_RAMP * n / 6.0
+		var weight := smoothstep(0.0, 1.0, 1.0 - absf(n) / 6.0)
+		push = maxf(push, _clear_push(spot + tangent * shift, tangent, outward) * weight)
+	return push
+
+# The smallest move toward the road (along -outward) that takes `spot` out of every obstacle's square.
+func _clear_push(spot: Vector2, tangent: Vector2, outward: Vector2) -> float:
+	var push := 0.0
+	for _pass in range(obstacles.size() + 1):
+		var moved := false
+		for block in obstacles:
+			var gap: Vector2 = spot - outward * push - block.at
+			var reach: float = block.radius + CLEARANCE
+			if absf(gap.dot(tangent)) >= reach:
+				continue
+			var lateral := gap.dot(outward)
+			if lateral >= reach or lateral <= -reach:
+				continue
+			push += lateral + reach + 0.001
+			moved = true
+		if not moved:
+			break
+	return push
+
 func _place(walker: Dictionary, delta: float) -> void:
 	var road: Dictionary = walker.road
 	walker.at += walker.way * WALK_SPEED * delta / world.plan.STEP
@@ -59,9 +100,14 @@ func _place(walker: Dictionary, delta: float) -> void:
 	var along: Vector2 = tangent * walker.way
 	var normal: Vector2 = Vector2(-tangent.y, tangent.x) * walker.side
 	var spot: Vector2 = road.path[i].lerp(road.path[i + 1], walker.at - i) + normal * (road.width * 0.5 + road.walk * 0.55)
+	spot -= normal * sidestep(spot, tangent, normal)
 	var body: Node3D = walker.body
+	# Facing follows the real step, so a walker turns a little as they go round something.
+	var step: Vector2 = spot - walker.get("last", spot - along)
+	walker.last = spot
+	var facing: Vector2 = step if step.length() > 0.0005 else along
 	body.global_position = Vector3(spot.x, world.plan.ground(spot), spot.y)
-	body.global_rotation.y = atan2(along.x, along.y)
+	body.global_rotation.y = atan2(facing.x, facing.y)
 
 func _process(delta: float) -> void:
 	if world.player == null:

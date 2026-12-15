@@ -263,8 +263,18 @@ func validate_guard() -> void:
 	check(not escape.active and story.stage == story.Stage.BASEMENT_DESCENT and escape.booth_door.rotation.y < -1.0, "Kicking fast (%d kicks) bursts the door and the player runs down" % kicks)
 	print("BREAK-IN / ", escape.report)
 	story._physics_process(story.DESCENT_SECONDS + 0.1)
-	check(story.stage == story.Stage.CORRIDOR_RUN and story.runner.active, "Down the stairs: the service tunnels")
 	var tunnel: Node3D = story.runner
+	check(escape.hole.visible and school.player.global_position.y < escape.F1 - 2.0, "The technical room's floor has caved in and the player drops through")
+	check(story.stage == story.Stage.CORRIDOR_RUN and tunnel.active and tunnel.chute.active and tunnel.chute.current == 0, "Down the hole: straight into the drain slide")
+	var slide_steps := 0
+	while tunnel.chute.active and slide_steps < 60 * 60:
+		tunnel.tick(1.0 / 60.0)
+		school.player.health = 100.0
+		slide_steps += 1
+	check(not tunnel.chute.active and tunnel.checkpoint == 2 and not tunnel.guard_on and tunnel.door_clock < 0.0, "Out of the slide onto the lower tunnels, the guard still up top")
+	# The chapter menu still starts at the head of the tunnels, where he follows through the stair door.
+	tunnel.reset()
+	tunnel.start()
 	for i in range(int((tunnel.DOOR_START + 0.4) * 60)): tunnel.tick(1.0 / 60.0)
 	check(tunnel.guard_on and tunnel.guard.visible and tunnel.guard.model.variant == "guard", "The guard bursts through the stair door after the player")
 	var body_y: float = tunnel.guard.model.visual.global_position.y

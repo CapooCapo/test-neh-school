@@ -299,6 +299,21 @@ depth = 4.5
 floors = 1
 style = "stall"
 
+[node name="Ship Siêu Siêu Tốc" type="Marker3D" parent="Layout/Places" unique_id=1900000001]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 9)
+gizmo_extents = 4.0
+script = ExtResource("3_eruj1")
+id = "ship"
+label = "Ship Siêu Siêu Tốc"
+road = "Đường Cổ Đằng"
+width = 9.0
+depth = 9.0
+style = "civic"
+tint = Color(0.97, 0.86, 0.70, 1)
+use_sign = true
+sign_color = Color(0.92, 0.38, 0.08, 1)
+hide_on_map = true
+
 [node name="Chợ Bến Trầu" type="Marker3D" parent="Layout/Places" unique_id=1264611545]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -120, 0, 48)
 gizmo_extents = 4.0

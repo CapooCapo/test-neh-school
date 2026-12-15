@@ -1,7 +1,7 @@
 extends SceneTree
 # Day 1 and Bảy Rô at Góc Cờ, with real clicks: he blocks, remembers losses
 # and guards the way to the school.
-# Runs offline on purpose, so every line comes from the written fallback.
+# Runs offline on purpose (CARO_AI_PROVIDER=offline), so every line comes from the written fallback.
 # godot --headless --path . --script tools/validate_caro_play.gd
 const Gear := preload("res://scripts/night_gear.gd")
 const Rules := preload("res://scripts/caro/caro_rules.gd")
@@ -38,17 +38,16 @@ func click(view: Control, cell: int) -> void:
 
 func wait_state(view: Control, wanted: int, seconds: float) -> bool:
 	var left := seconds
-	while left > 0.0 and view.state != wanted:
+	while left > 0.0 and view.caro.state != wanted:
 		await process_frame
 		left -= 1.0 / 60.0
-	return view.state == wanted
+	return view.caro.state == wanted
 
 func open() -> Control:
 	town.story.open_caro()
 	await process_frame
 	var view: Control = town.story.view
-	view.ai_url = ""
-	# The greeting asked the real bridge before ai_url was cleared; let it fail over first.
+	# The offline greeting arrives a frame later; wait for it.
 	var left := 3.0
 	while left > 0.0 and view.says.text == "…":
 		await process_frame
@@ -64,9 +63,9 @@ func lay(view: Control, player: Array, baro: Array) -> void:
 	for spot in baro:
 		game.board[at(spot[0], spot[1])] = -1
 		game.history.append(at(spot[0], spot[1]))
-	view.game = game
+	view.caro.game = game
 	view.board.queue_redraw()
-	view.state = view.State.PLAYER
+	view.caro.state = view.caro.State.PLAYER
 
 func label_of(prefix: String) -> Dictionary:
 	for entry in town.interactions:
@@ -75,6 +74,7 @@ func label_of(prefix: String) -> Dictionary:
 	return {}
 
 func run() -> void:
+	OS.set_environment("CARO_AI_PROVIDER", "offline")
 	var backup := FileAccess.get_file_as_bytes(Gear.PATH)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Gear.PATH))
 	town = load("res://scenes/town.tscn").instantiate()
@@ -88,27 +88,27 @@ func run() -> void:
 	check(not story.finished_day, "the school gate stays shut before beating him")
 
 	var view: Control = await open()
-	check(view.state == view.State.PLAYER and view.says.text in People.LINES.open_first, "he greets a newcomer")
+	check(view.caro.state == view.caro.State.PLAYER and view.says.text in People.LINES.open_first, "he greets a newcomer")
 	await click(view, at(7, 7))
-	check(view.game.board[at(7, 7)] == 1, "a click places X")
-	check(await wait_state(view, view.State.PLAYER, 6.0), "Bảy Rô answers")
-	check(view.game.history.size() == 2 and view.source.text.ends_with("offline"), "he played one stone, offline")
+	check(view.caro.game.board[at(7, 7)] == 1, "a click places X")
+	check(await wait_state(view, view.caro.State.PLAYER, 6.0), "Bảy Rô answers")
+	check(view.caro.game.history.size() == 2 and view.source.text.ends_with("offline"), "he played one stone, offline")
 	# A four closed on one side: he must take the other end.
 	lay(view, [[7, 3], [7, 4], [7, 5]], [[7, 2], [0, 0], [14, 14]])
 	await click(view, at(7, 6))
-	await wait_state(view, view.State.PLAYER, 6.0)
-	check(view.game.board[at(7, 7)] == -1, "he blocks the four")
+	await wait_state(view, view.caro.State.PLAYER, 6.0)
+	check(view.caro.game.board[at(7, 7)] == -1, "he blocks the four")
 	# Ignoring his open three is noticed by the engine, and he says so.
 	lay(view, [[0, 0], [14, 14]], [[5, 5], [5, 6], [5, 7]])
-	view.cooldown_until = {}
+	view.caro.cooldown_until = {}
 	await click(view, at(12, 0))
-	await wait_state(view, view.State.PLAYER, 6.0)
-	check(not view.missed_note.is_empty(), "the engine notices the missed block")
+	await wait_state(view, view.caro.State.PLAYER, 6.0)
+	check(not view.caro.missed_note.is_empty(), "the engine notices the missed block")
 	# He answers by making four from his open three: a strong move, so he cries out.
 	check(view.says.text.contains(People.SIU), "a strong move of his ends in SIU: " + view.says.text)
 	view.resign()
 	await process_frame
-	check(view.state == view.State.OVER and story.gear.caro_losses == 1, "resigning counts a loss")
+	check(view.caro.state == view.caro.State.OVER and story.gear.caro_losses == 1, "resigning counts a loss")
 	await process_frame
 	check(view.says.text.contains(People.SIU), "winning, he cries out: " + view.says.text)
 	check(Gear.read().caro_losses == 1 and not Gear.read().caro_last_decisive.is_empty(), "the loss and its decisive move are saved")
@@ -123,7 +123,7 @@ func run() -> void:
 	view = await open()
 	lay(view, [[7, 3], [7, 4], [7, 5], [7, 6]], [[0, 0], [14, 14], [0, 14]])
 	await click(view, at(7, 7))
-	check(view.state == view.State.OVER and view.win_cells.size() == 5, "five in a row wins")
+	check(view.caro.state == view.caro.State.OVER and view.caro.win_cells.size() == 5, "five in a row wins")
 	check(story.gear.caro_won and Gear.read().caro_won, "the win is saved")
 	check(view.says.text in People.LINES.win and not view.says.text.contains("SIU"), "losing, he admits it without the cry")
 	for i in range(People.REVEAL.size()):

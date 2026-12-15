@@ -18,6 +18,7 @@ var player: Node3D
 var paths: Array = []
 var riders: Array = []
 var walkers: Array = []
+var life: Node                 # town_life.gd: what stands on the pavement, for walkers to go round
 var bikes: MultiMesh
 var vans: Array = []
 var density := 1.0
@@ -161,6 +162,13 @@ func _stroll(entry: Dictionary, peter: Vector2, delta: float) -> void:
 	var tangent: Vector2 = road.tangents[i]
 	var normal: Vector2 = Vector2(-tangent.y, tangent.x) * entry.side
 	var spot: Vector2 = road.path[i].lerp(road.path[i + 1], t) + normal * (road.width * 0.5 + road.walk * 0.62)
+	if life != null:
+		spot -= normal * life.sidestep(spot, tangent, normal)
+	var heading: Vector2 = tangent * entry.dir
+	var step: Vector2 = spot - entry.get("last", spot - heading)
+	entry.last = spot
+	if step.length() > 0.0005:
+		heading = step
 	var person: Node3D = entry.person
 	var near: bool = spot.distance_to(peter) < NEAR_PERSON * 2.0
 	if person.visible != near:
@@ -168,7 +176,7 @@ func _stroll(entry: Dictionary, peter: Vector2, delta: float) -> void:
 		person.set_running(near)
 	if near:
 		person.global_position = Vector3(spot.x, plan.KERB, spot.y)
-		person.rotation.y = atan2(tangent.x * entry.dir, tangent.y * entry.dir)
+		person.rotation.y = atan2(heading.x, heading.y)
 
 # Passing too close to traffic only costs a little speed.
 func brush(peter: CharacterBody3D) -> void:

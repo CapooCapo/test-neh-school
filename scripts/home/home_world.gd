@@ -98,7 +98,7 @@ func _solid(centre: Vector3, size: Vector3, turn := Basis.IDENTITY) -> void:
 	solids.add_child(shape)
 
 # A wall along X or Z. Openings are [start, end, bottom, top] measured along the wall.
-func _wall(from: Vector2, to: Vector2, base: float, material: String, tint: Color, openings := []) -> void:
+func _wall(from: Vector2, to: Vector2, base: float, material: String, tint: Color, openings := [], height := STOREY) -> void:
 	var length := from.distance_to(to)
 	var along := (to - from).normalized()
 	var cuts: Array = openings.duplicate()
@@ -107,11 +107,11 @@ func _wall(from: Vector2, to: Vector2, base: float, material: String, tint: Colo
 	batch.at(Vector3(3, 0, 6))
 	for cut in cuts + [[length, length, 0.0, 0.0]]:
 		if cut[0] > cursor:
-			_wall_piece(from, along, cursor, cut[0], base, base + STOREY, material, tint)
+			_wall_piece(from, along, cursor, cut[0], base, base + height, material, tint)
 		if cut[1] > cut[0]:
 			if cut[2] > 0.0:
 				_wall_piece(from, along, cut[0], cut[1], base, base + cut[2], material, tint)
-			_wall_piece(from, along, cut[0], cut[1], base + cut[3], base + STOREY, material, tint)
+			_wall_piece(from, along, cut[0], cut[1], base + cut[3], base + height, material, tint)
 		cursor = cut[1]
 
 func _wall_piece(from: Vector2, along: Vector2, start: float, end: float, low: float, high: float, material: String, tint: Color) -> void:
@@ -156,9 +156,10 @@ func _build_shell() -> void:
 	_pane(Vector3(2.8, STOREY + 1.57, DEPTH), 2.8, 1.45, true)
 	_pane(Vector3(4.4, 1.65, 0.0), 1.6, 1.1, true)
 	_pane(Vector3(3.0, STOREY + 1.6, 0.0), 2.0, 1.2, true)
-	# Bathroom partition with its doorway.
-	_wall(Vector2(0, 3.2), Vector2(2.4, 3.2), 0.0, "paint", Color(0.80, 0.88, 0.90), [[1.3, 2.15, 0.0, DOOR_HEIGHT]])
-	_wall(Vector2(2.4, 0), Vector2(2.4, 3.2), 0.0, "paint", Color(0.80, 0.88, 0.90))
+	# Bathroom partition with its doorway. It stops under the ceiling: up to STOREY its top would
+	# share the bedroom floor's surface and flicker through it.
+	_wall(Vector2(0, 3.2), Vector2(2.4, 3.2), 0.0, "paint", Color(0.80, 0.88, 0.90), [[1.3, 2.15, 0.0, DOOR_HEIGHT]], STOREY - 0.12)
+	_wall(Vector2(2.4, 0), Vector2(2.4, 3.2), 0.0, "paint", Color(0.80, 0.88, 0.90), [], STOREY - 0.12)
 	_rail(Vector3(STAIR_LEFT, STOREY, STAIR_TOP), Vector3(STAIR_LEFT, STOREY, STAIR_FOOT + 0.25))
 	_rail(Vector3(STAIR_LEFT, STOREY, STAIR_FOOT + 0.25), Vector3(WIDTH, STOREY, STAIR_FOOT + 0.25))
 
@@ -340,6 +341,9 @@ func _build_hud() -> void:
 	thought.offset_right = 560
 	thought.offset_top = -92
 	thought.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var key_hints := preload("res://scripts/key_hints.gd").new()
+	root_control.add_child(key_hints)
+	key_hints.setup([["WASD", "Di chuyển"], ["E", "Tương tác"], ["Tab", "Điện thoại"], ["Esc", "Tạm dừng"], ["K", "Hiện/Ẩn khung phím"]])
 	phone = preload("res://scripts/home/home_phone.gd").new()
 	root_control.add_child(phone)
 	phone.raised_changed.connect(_on_phone_raised)
@@ -415,5 +419,4 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			if phone.is_open():
 				story.toggle_phone()
-			else:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				get_viewport().set_input_as_handled()

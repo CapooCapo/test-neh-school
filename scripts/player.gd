@@ -96,8 +96,12 @@ const PHOTO_COST := 20.0
 const BATTERY_RECHARGE := 50.0
 const CHALK_CHARGE_SECONDS := 1.5
 const CHALK_MAX_RANGE_MULTIPLIER := 5.0
-const ITEM_NAMES := {"torch": "Đèn pin", "crank": "Đèn bấm tay", "camera": "Máy ảnh", "battery": "Pin", "medicine": "Sơ cứu", "chalk": "Phấn", "medal": "Huy chương mạ"}
+const ITEM_NAMES := {"torch": "Đèn pin", "crank": "Đèn bấm tay", "camera": "Máy ảnh", "battery": "Pin", "medicine": "Sơ cứu", "chalk": "Phấn", "medal": "Huy chương mạ", "axe": "Cây rìu", "can": "Lon rỗng"}
+# Held and let go to throw: a decoy where it lands (chalk on Night 1, empty cans on Night 2).
+const THROWN := ["chalk", "can"]
 var inventory: Array[String] = ["torch", "camera", "chalk", "chalk", "chalk", ""]
+# Night 0: Peter photographs with his own phone; it works exactly like the camera (Night 1 keeps the camera).
+var camera_is_phone := false
 var selected_slot := 0
 # selected_slot while nothing is in hand (item put away with its number key).
 const EMPTY_HANDS := -1
@@ -149,6 +153,9 @@ func _ready() -> void:
 func selected_item() -> String:
 	# inventory[-1] would quietly return the last slot.
 	return "" if selected_slot == EMPTY_HANDS else inventory[selected_slot]
+
+func item_name(kind: String) -> String:
+	return "Điện thoại" if kind == "camera" and camera_is_phone else ITEM_NAMES[kind]
 
 func add_item(kind: String) -> bool:
 	if not ITEM_NAMES.has(kind):
@@ -218,7 +225,14 @@ func use_selected_item() -> bool:
 			return true
 		"camera":
 			return take_photo()
-		"chalk":
+		"axe":
+			# Only the cement chapter hands one out (scripts/cement/cement_wall.gd).
+			var night: Node = get_parent().get("cement_night")
+			if night == null or not night.wall.swing():
+				return false
+			night.cameras.axe_swung()
+			return true
+		"chalk", "can":
 			return begin_chalk_charge("mouse")
 		"battery":
 			if battery >= 100:
@@ -262,7 +276,7 @@ func take_photo() -> bool:
 	return true
 
 func drop_selected_item() -> bool:
-	if not can_use_item() or is_hidden() or selected_item().is_empty():
+	if not can_use_item() or is_hidden() or selected_item().is_empty() or selected_item() in ["axe", "can"]:
 		return false
 	# A floor ray keeps dropped items reachable and out of walls/closed doors.
 	var forward := -global_basis.z
@@ -362,7 +376,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			cancel_chalk_charge()
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 		if can_use_item() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			if event.keycode == KEY_1 and event.ctrl_pressed and not is_hidden():
 				held_visual.toggle_finger_gun()
@@ -638,7 +651,7 @@ func is_hidden() -> bool:
 func movement_noise(running: bool, quiet: bool) -> float:
 	return 2.0 if quiet else (18.0 if running else 6.0)
 
-func tick_survival(delta: float, wants_hold: bool) -> void:
+func tick_survival(delta: float, wants_hold: bool, by_mic := false) -> void:
 	crank_kick = maxf(0.0, crank_kick - delta * 6.0)
 	if selected_item() == "crank":
 		_tick_crank(delta)
@@ -648,6 +661,16 @@ func tick_survival(delta: float, wants_hold: bool) -> void:
 		if battery <= 0:
 			flashlight.hide()
 			get_parent().notify("Đèn pin hết pin. Tìm pin dự phòng; tường và chỗ nấp vẫn nhìn được bằng ánh trăng.")
+	if by_mic:
+		# Silence into the mic can be kept as long as the player likes; a real sound is heard.
+		breath = 100.0
+		breath_exhausted = false
+		holding_breath = wants_hold
+		breathing_clock -= delta
+		if not holding_breath and breathing_clock <= 0:
+			breathing_clock = 0.75
+			get_parent().emit_noise(global_position, lerpf(5.0, 14.0, GameShell.mic.excess()), "breath")
+		return
 	if breath > 40:
 		breath_exhausted = false
 	holding_breath = is_hidden() and wants_hold and not breath_exhausted
@@ -683,7 +706,7 @@ func cancel_chalk_charge() -> void:
 func begin_chalk_charge(source: String) -> bool:
 	if get_parent().progression != null and get_parent().progression.tutorial_active():
 		return false
-	if chalk_charging or selected_item() != "chalk" or not can_use_item() or is_hidden() or not get_parent().night_hunt():
+	if chalk_charging or not selected_item() in THROWN or not can_use_item() or is_hidden() or not throwing_allowed():
 		return false
 	chalk_charging = true
 	chalk_charge_source = source
@@ -693,7 +716,7 @@ func begin_chalk_charge(source: String) -> bool:
 func tick_chalk_charge(delta: float) -> void:
 	if not chalk_charging:
 		return
-	if selected_item() != "chalk" or not can_use_item() or is_hidden() or not get_parent().night_hunt():
+	if not selected_item() in THROWN or not can_use_item() or is_hidden() or not throwing_allowed():
 		cancel_chalk_charge()
 		return
 	chalk_charge_time = minf(CHALK_CHARGE_SECONDS, chalk_charge_time + delta)
@@ -712,10 +735,12 @@ func _notification(what: int) -> void:
 func throw_chalk(charge := 0.0) -> bool:
 	if get_parent().progression != null and get_parent().progression.tutorial_active():
 		return false
-	if chalk <= 0 or is_hidden() or not get_parent().night_hunt() or not can_use_item():
+	var kind: String = selected_item() if selected_item() in THROWN else "chalk"
+	if not inventory.has(kind) or is_hidden() or not throwing_allowed() or not can_use_item():
 		return false
 	var decoy: CharacterBody3D = preload("res://scripts/chalk_decoy.gd").new()
 	decoy.world = get_parent()
+	decoy.kind = kind
 	# Start at the camera; continuous motion resolves the first wall impact.
 	decoy.position = camera.global_position
 	var initial := -camera.global_basis.z * 10 + Vector3.UP * 2
@@ -723,10 +748,14 @@ func throw_chalk(charge := 0.0) -> bool:
 	# Keep the vertical arc/airtime at a given aim; horizontal reach grows up to 5x.
 	decoy.velocity = Vector3(initial.x * multiplier, initial.y, initial.z * multiplier)
 	get_parent().survival.add_child(decoy)
-	var slot := selected_slot if selected_item() == "chalk" else inventory.find("chalk")
+	var slot := selected_slot if selected_item() == kind else inventory.find(kind)
 	inventory[slot] = ""
 	cancel_chalk_charge()
 	return true
+
+# Night 1's hunt, and Night 2 (cement chapter) for its empty cans.
+func throwing_allowed() -> bool:
+	return get_parent().night_hunt() or get_parent().get("cement_night") != null
 
 func reset_survival() -> void:
 	cancel_chalk_charge()
@@ -759,6 +788,7 @@ func reset_survival() -> void:
 	fear = 0
 	breath = 100
 	inventory.assign(["torch", "camera", "chalk", "chalk", "chalk", ""])
+	camera_is_phone = false
 	seized = false
 	selected_slot = 0
 	saved_flashlight = false

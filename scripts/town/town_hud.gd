@@ -17,6 +17,8 @@ var hint_time := 0.0
 var shown_hints := {}
 var compass_yaw := 0.0
 var targets: Array = []
+# The planned route (world x, z), drawn on the paper map while a delivery is under way.
+var route_line := PackedVector2Array()
 
 func setup(town: Node3D) -> void:
 	world = town
@@ -172,6 +174,12 @@ func _draw_map() -> void:
 				draw_polyline(line, Color(0.42, 0.37, 0.28), width + 2.5, true)
 			else:
 				draw_polyline(line, ROAD_COLOURS[road.kind], width, true)
+	if route_line.size() > 1:
+		var path := PackedVector2Array()
+		for p in route_line:
+			path.append(to_map(p, centre))
+		draw_polyline(path, Color.WHITE, 9.0, true)
+		draw_polyline(path, Color(0.16, 0.45, 0.95), 5.5, true)
 	for road in plan.roads:
 		if road.kind in ["alley", "country", "bridge"] or road.name == "Đường Bến Trầu":
 			continue
@@ -180,7 +188,7 @@ func _draw_map() -> void:
 	for place in plan.places:
 		if place.get("hidden", false):
 			continue
-		var at: Vector2 = plan.place_lot(place.id).front
+		var at: Vector2 = place.at if place.has("at") else plan.place_lot(place.id).front
 		draw_circle(to_map(at, centre), 5.0, Color(0.16, 0.30, 0.46))
 		var label_at: Vector2 = to_map(at, centre) + (Vector2(-46, -12) if place.id == "stall" else Vector2(8, 5))
 		draw_string(font, label_at, place.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.10, 0.20, 0.32))

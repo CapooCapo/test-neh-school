@@ -38,11 +38,13 @@ var frame: Control
 var flash: ColorRect
 var meter: Label
 var tag: Label
+var prompt: Label
 var raised := false
 var holding := false
 var photo: Dictionary = {}
 var flash_left := 0.0
 var thumb_left := 0.0
+var missed_left := 0.0
 # Set by dream_world: returns a 0..1 "how close" for the meter, or -1 when nothing to line up.
 var meter_source: Callable
 var meter_value := -1.0
@@ -102,6 +104,9 @@ func setup(player_camera: Camera3D) -> void:
 	add_child(frame)
 	meter = _label(Control.PRESET_TOP_RIGHT, Vector2(-270, 34), 18)
 	tag = _label(Control.PRESET_TOP_LEFT, Vector2(40, 34), 18)
+	prompt = _label(Control.PRESET_CENTER_BOTTOM, Vector2(0, -26), 19)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	thumb = TextureRect.new()
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
@@ -175,6 +180,8 @@ func _process(delta: float) -> void:
 	meter.visible = false
 	meter_value = -1.0
 	tag.visible = raised or holding
+	missed_left = maxf(missed_left - delta, 0.0)
+	_update_prompt()
 	if raised:
 		tag.text = "NGÀY ẤY"
 		var closeness: float = meter_source.call() if meter_source.is_valid() else -1.0
@@ -192,6 +199,33 @@ func _process(delta: float) -> void:
 			meter.text = "Độ khớp"
 			meter_value = clampf(1.0 - (error - PLACE_PX) / 160.0, 0.0, 1.0)
 	frame.queue_redraw()
+
+# The controls that matter right now, always on screen: the hint of a puzzle fades, the keys do not.
+func _update_prompt() -> void:
+	var text := ""
+	if not enabled:
+		text = ""
+	elif raised:
+		var ready := _carriable_in_frame()
+		text = "Chuột trái · chụp   (%s)" % ("đã có vật trong khung" if ready else "chưa có gì trong khung: cả tâm tấm bảng phải nằm trong khung")
+	elif holding:
+		text = "Chuột trái · đặt xuống    F · cất ảnh"
+	elif keeps_something():
+		text = "F · giơ ảnh lên che đúng cảnh rồi bấm chuột trái để đặt xuống"
+	elif missed_left > 0.0:
+		text = "Ảnh không giữ được gì: hướng máy vào tấm bảng sao cho tâm bảng nằm trong khung rồi chụp lại"
+	prompt.text = text
+	prompt.visible = text != ""
+
+# Whether anything a photo could carry is in the frame now (the same test take() uses).
+func _carriable_in_frame() -> bool:
+	for node: Node3D in get_tree().get_nodes_in_group("dream_movable"):
+		if _in_frustum(_anchor(node)) and not _stands_on(node):
+			return true
+	for node: Node3D in get_tree().get_nodes_in_group("dream_past") + get_tree().get_nodes_in_group("dream_present"):
+		if not node.is_in_group("dream_movable") and _in_frustum(_anchor(node)):
+			return true
+	return false
 
 func _draw_frame() -> void:
 	if not (raised or holding):
@@ -249,6 +283,7 @@ func take() -> void:
 	held.texture = texture
 	thumb.texture = texture
 	thumb_left = 3.0
+	missed_left = 0.0 if keeps_something() else 5.0
 	holding = false
 	photo_taken.emit(photo)
 

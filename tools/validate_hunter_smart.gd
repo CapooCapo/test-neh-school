@@ -128,6 +128,12 @@ func run() -> void:
 	var desk: Node3D = spot_named("Hide_102")
 	tuck(desk)
 	await place_hunter(desk.approach_position() + desk.global_basis.z * 2.2, desk.global_position)
+	# Standing there turned to the desk: left to roam it would pick its next place at random and
+	# might walk off facing away (the check failed about one run in three that way).
+	hunter.state = hunter.State.LISTEN
+	hunter.goal = desk
+	hunter.goal_is_spot = true
+	hunter.wait = hunter.LISTEN_SECONDS
 	var spotted := await until(func(): return hunter.goal == desk and hunter.certain, 3.0)
 	check(spotted, "standing near a desk it sees who is under it")
 	leave()

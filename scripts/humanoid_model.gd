@@ -23,7 +23,8 @@ const MOTIONS := {
 	# The school's night guard: patrol walk, a look round each room, an ear to the door and
 	# the paperwork he clears away in 306.
 	GUARD: {"idle": "m_idle_neutral_01", "walk": "m_walk_fast_01", "sprint": "m_run_fast_01", "crouch": "m_idle_neutral_01",
-		"look_around": "m_idle_look_around_01", "listen": "m_listen_door", "documents": "m_documents_check", "take": "m_documents_take"},
+		"look_around": "m_idle_look_around_01", "listen": "m_listen_door", "documents": "m_documents_check", "take": "m_documents_take",
+		"sit": "m_sit_chair_idle_neutral_01"},
 }
 const ONE_SHOTS := ["attack-melee-right", "pickup"]
 

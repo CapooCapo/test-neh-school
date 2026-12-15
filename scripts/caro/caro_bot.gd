@@ -32,6 +32,9 @@ const ADVANTAGE_MARGIN := 3000
 var rng := RandomNumberGenerator.new()
 var deadline := 0
 var out_of_time := false
+# Search counters for the debug panel, filled by candidates().
+var nodes := 0
+var stats := {}
 
 # --- Shapes -----------------------------------------------------------------------------------
 
@@ -164,6 +167,7 @@ static func evaluate(game: RefCounted) -> int:
 	return total * game.turn
 
 func _search(game: RefCounted, depth: int, alpha: int, beta: int, defence: float) -> int:
+	nodes += 1
 	if depth == 0:
 		return evaluate(game)
 	if Time.get_ticks_msec() > deadline:
@@ -229,6 +233,10 @@ static func _entry(game: RefCounted, cell: int, side: int, value: int, wins: boo
 # Moves for the side to move, best first, as [{cell, score, tag, strong, wins}]. A single entry
 # means the move is forced (win now, or block a five) and must be played whoever chooses.
 func candidates(game: RefCounted, losses: int) -> Array:
+	var started := Time.get_ticks_msec()
+	nodes = 0
+	out_of_time = false
+	stats = {"depth": 0, "nodes": 0, "ms": 0, "forced": true, "timed_out": false}
 	var side: int = game.turn
 	for cell in winning_cells(game, side):
 		return [_entry(game, cell, side, WIN_SCORE, true)]
@@ -238,8 +246,8 @@ func candidates(game: RefCounted, losses: int) -> Array:
 	var defence := defence_for(losses)
 	var moves := _ranked(game, side, defence, SEARCH_WIDTH)
 	deadline = Time.get_ticks_msec() + int(SECONDS * 1000.0)
-	out_of_time = false
 	var scored := []
+	var reached := 0
 	for depth in range(1, depth_for(losses) + 1):
 		var layer := []
 		for entry in moves:
@@ -253,8 +261,10 @@ func candidates(game: RefCounted, losses: int) -> Array:
 			break
 		layer.sort_custom(func(a, b): return a[0] > b[0])
 		scored = layer
+		reached = depth
 	if scored.is_empty():
 		scored = moves
+	stats = {"depth": reached, "nodes": nodes, "ms": Time.get_ticks_msec() - started, "forced": false, "timed_out": out_of_time}
 	var top := scored.slice(0, CANDIDATE_COUNT)
 	if top.size() > 1 and rng.randf() < shuffle_chance(losses):
 		var pick := rng.randi_range(1, top.size() - 1)
