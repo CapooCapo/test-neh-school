@@ -1,0 +1,6 @@
+{
+    "_note": "Placeholder puzzle for the Cipher app. Replace plain and shift when the story is written. The text must be English with enough letters for counting to work, because the frequency table is English.",
+    "id": "cipher_demo",
+    "plain": "This is a sample message for the cipher app. Replace it with a real clue when the story is ready, and keep it long enough for the letter counts to be useful.",
+    "shift": 7
+}

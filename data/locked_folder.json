@@ -1,0 +1,10 @@
+{
+    "_note": "Placeholder for the password folder on the computer. password_sha256 is the SHA-256 of the lower-case password; it is the word read through the holes of the corrupted file (the paper answer). Replace files with the real clues when the story is written. To change the password: sha256 of the new lower-case word.",
+    "title": "Hồ sơ",
+    "password_sha256": "3ba8d02b16fd2a01c1a8ba1a1f036d7ce386ed953696fa57331c2ac48a80b255",
+    "hint": "Mật khẩu là từ đọc được qua các lỗ của tệp hỏng.",
+    "files": [
+        {"name": "ghi_chu_1.txt", "text": "Placeholder. Replace this with a real clue when the story is written."},
+        {"name": "ghi_chu_2.txt", "text": "Placeholder. A second file, so the list has more than one entry."}
+    ]
+}
