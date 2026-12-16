@@ -75,6 +75,7 @@ Khu A là khối chữ U ba tầng quanh sân trong có đài phun, khu B ở ph
 | Nhà và điện thoại | `scripts/home/`, `scripts/home/phone/` |
 | Khu phố | `scripts/town/`, `scripts/chess/`, `scripts/caro/` |
 | Liên kết với web | `scripts/arg_bridge.gd` |
+| Chơi mạng & Cửa hàng trực tuyến | `scripts/online/neh_cloud.gd`, `scripts/online/online_panel.gd` ([ONLINE](docs/ONLINE.md)) |
 
 ## Kiểm tra
 
@@ -88,6 +89,7 @@ godot --headless --path . --script tools/validate_bar_logic.gd
 godot --headless --path . --fixed-fps 60 --script tools/validate_bartender.gd
 godot --headless --path . --script tools/validate_home.gd
 godot --path . --script tools/validate_phone.gd --resolution 1600x900
+godot --headless --path . --script tools/validate_cloud.gd    # cần mạng: cloud AWS thật (docs/ONLINE.md)
 node hub/test/webs.js
 node hub/test/game_link.js
 ```
@@ -100,6 +102,6 @@ Danh sách đầy đủ trong `tools/validate_*.gd`. `validate_runtime.gd` và `
 - [Tiến trình Đêm 0 và Đêm 1](docs/PROGRESSION.md)
 - [Điện thoại trong game](docs/PHONE.md)
 - [Mở đầu và đồng hồ](docs/OPENING.md) · [Máy ảnh và túi đồ](docs/CAMERA.md)
-- [Khu phố ban ngày](docs/TOWN.md) · [Thế giới ARG](docs/ARG_WORLD.md)
+- [Khu phố ban ngày](docs/TOWN.md) · [Thế giới ARG](docs/ARG_WORLD.md) · [Chơi mạng & Cửa hàng trực tuyến](docs/ONLINE.md)
 - [Hiệu năng](docs/PERFORMANCE.md) · [Đóng gói](docs/EXPORT.md)
 - [Asset và giấy phép](ASSETS.md)

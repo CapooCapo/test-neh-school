@@ -4,11 +4,15 @@ const Progress := preload("res://scripts/game_progress.gd")
 const SettingsCard := preload("res://scripts/settings_panel.gd")
 const Gear := preload("res://scripts/night_gear.gd")
 const Brush := preload("res://scripts/brush_ui.gd")
+const Cloud := preload("res://scripts/online/neh_cloud.gd")
+const OnlinePanel := preload("res://scripts/online/online_panel.gd")
 const INK := Color(0.24, 0.18, 0.12)
 # Detective look: a deep ink-blue title, the colour of a case file, over the sunlit classroom.
 const TITLE_INK := Color(0.1, 0.2, 0.42)
 var column: VBoxContainer
 var settings_card: PanelContainer
+var online_cloud: Node
+var online_panel: Control
 var music: AudioStreamPlayer
 
 func _ready() -> void:
@@ -118,22 +122,32 @@ func show_singleplayer() -> void:
 	_button("Chọn chương", show_chapters)
 	_button("Quay lại", show_main)
 
-# Room flow has no backend yet, so its buttons stay disabled.
+# "Chơi mạng": rooms lobby on the online backend (scripts/online/neh_cloud.gd, AWS serverless).
 func show_multiplayer() -> void:
-	_clear()
-	_title("Chơi mạng", 44, TITLE_INK)
-	_button("Tạo phòng", show_multiplayer, false)
-	_button("Tìm phòng", show_multiplayer, false)
-	_button("Quay lại", show_main)
+	_open_online("lobby")
 
-# shortcut: placeholder entries until the shop UI is built, then open it from here.
+# "Cửa hàng": cloud shop wired to the same account + wallet.
 func show_shop() -> void:
+	_open_online("shop")
+
+func _open_online(mode: String) -> void:
 	_clear()
-	_title("Cửa hàng", 44, TITLE_INK)
-	_button("Skin nhân vật", show_shop, false)
-	_button("Skin đã có", show_shop, false)
-	_button("Xem trước skin", show_shop, false)
+	_title("Chơi mạng" if mode == "lobby" else "Cửa hàng", 44, TITLE_INK)
 	_button("Quay lại", show_main)
+	if online_cloud == null:
+		online_cloud = Cloud.new()
+		add_child(online_cloud)
+	if online_panel != null and is_instance_valid(online_panel):
+		online_panel.queue_free()
+	online_panel = OnlinePanel.new()
+	add_child(online_panel)
+	online_panel.setup(mode, online_cloud)
+	online_panel.closed.connect(func() -> void:
+		if online_panel != null and is_instance_valid(online_panel):
+			online_panel.queue_free()
+		online_panel = null
+		show_main()
+	)
 
 func _ask_new_game() -> void:
 	if Progress.furthest() < 0:
