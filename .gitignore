@@ -11,3 +11,20 @@ hub/node_modules/
 
 # Blender autosave backups
 *.blend1
+
+# Screenshots written by tools/capture_*.gd and validators: keep only the
+# ones the game loads at runtime or the docs link to
+docs/*.png
+docs/*.png.import
+!docs/annex-classroom-preview.png*
+!docs/campus-preview.png*
+!docs/campus-ab-preview.png*
+!docs/hallway-preview.png*
+!docs/window-moon-preview.png*
+!docs/warehouse-exterior-preview.png*
+!docs/camera-ready-preview.png*
+!docs/connector-preview.png*
+!docs/rooftop-preview.png*
+!docs/online-lobby.png*
+!docs/online-room.png*
+!docs/online-shop.png*
