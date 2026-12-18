@@ -47,6 +47,7 @@ func run() -> void:
 	night.guard.stop()
 	night.tip_index = 99
 	check(cams != null and cams.cameras.size() == CameraSystem.CAMERAS.size(), "%d cameras are up" % CameraSystem.CAMERAS.size())
+	check(cams.cameras.size() == cams.screens.size(), "One camera for each of the %d screens" % cams.screens.size())
 	check(cams.live() and cams.cameras.all(func(c: Node3D) -> bool: return c.live), "All cameras live at the start")
 	check(cams.watcher.visible and cams.watcher_state == CameraSystem.Watcher.SEATED and cams.watcher.task.get("anim", "") == "sit", "The camera room's guard sits at the screens")
 	check(cams.watcher.global_position.distance_to(CameraSystem.SEAT) < 0.05, "He is in his chair in A-106")
@@ -105,6 +106,29 @@ func run() -> void:
 	school.emit_noise(Vector3(30.0, 0.05, -40.0), 22.0, "can")
 	await frames(2)
 	check(cams.watcher_state == CameraSystem.Watcher.SEATED, "A can far off is not heard")
+	# A can by CAM 01, far from his room: he stays put and radios the patrol guard over.
+	cams.alert_clock = 0.0
+	var by_cam := Vector3(-12.0, 0.05, 7.5)
+	check(not CameraSystem.near_room(by_cam) and CameraSystem.near_room(Vector3(-23.5, 0.05, 40.0)) and CameraSystem.near_room(Vector3(-29.0, 0.05, 17.0)), "His side of the school: the west wing and the library, not the main hall")
+	night.guard.start(night.minute(), Vector3(14.0, 0.05, -20.0))
+	await frames(2)
+	school.emit_noise(by_cam, 22.0, "can")
+	await frames(2)
+	var walker: Node3D = night.guard.guard
+	var start_distance := walker.global_position.distance_to(by_cam)
+	await frames(240)
+	var sent := walker.global_position.distance_to(by_cam) < start_distance - 4.0
+	check(cams.watcher_state == CameraSystem.Watcher.SEATED, "A can far from his room: he stays in his chair")
+	check(sent, "...and radios the patrol guard to go and look")
+	check(cams.alert_clock > 0.0, "One call, then a pause before the next")
+	night.guard.stop()
+	# With the power off no camera hears anything: nobody is called.
+	cams.alert_clock = 0.0
+	night.state.power_until = night.minute() + 5.0
+	cams._apply_power()
+	check(cams._camera_hearing(by_cam, 22.0) == null, "Cameras off: nothing far away reaches him")
+	night.state.power_until = -1.0
+	cams._apply_power()
 	# Running past the camera room: he hears it and comes out to look, but hearing alone never
 	# catches anyone.
 	var seat_awareness := 0.0
@@ -145,6 +169,18 @@ func run() -> void:
 	await frames(roundi(night.FAIL_SECONDS * 60) + 10)
 	check(player.inventory.count("can") == 1 and cams.can_items["table_2"].visible, "Restored: one can, the second back on the table")
 	check(cams.watcher_state == CameraSystem.Watcher.SEATED and cams.watcher.sensing, "Restored: he is back at the screens")
+	# The steel lockers by his wall: somewhere to stand in while he walks past.
+	check(cams.lockers.size() == 3, "Three steel lockers to hide in")
+	player.global_position = cams.lockers[1].approach_position()
+	face(player, cams.lockers[1].global_position + Vector3.UP)
+	await frames(3)
+	cams.lockers[1].interact(player)
+	await frames(30)
+	check(player.is_hidden(), "E at a locker: inside it")
+	check(not cams.watcher.can_see_player(), "...where he cannot see in")
+	player.end_hide()
+	await frames(30)
+	check(not player.is_hidden(), "and out again")
 	# Throwing it: it lands, is heard and can be picked up again.
 	night.guard.stop()
 	player.global_position = Vector3(-23.5, 0.05, 30.0)
