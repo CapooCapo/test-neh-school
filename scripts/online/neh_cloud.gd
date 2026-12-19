@@ -18,7 +18,7 @@ signal ws_state_changed(open: bool)
 signal shop_rotated(info: Dictionary)
 signal news_published(info: Dictionary)
 
-const DEFAULT_API := "https://d1wjup3gcbd6an.cloudfront.net"
+const DEFAULT_API := "https://neh.astrialtech.com"
 const CFG_PATH := "user://neh_cloud.cfg"
 const API_ALPHABET := "abcdefghjkmnpqrstuvwxyz23456789"
 

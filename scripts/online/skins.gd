@@ -4,7 +4,7 @@ extends RefCounted
 ## else the deployment returned by GET /api/server, else DEFAULT_HOST.
 const DEFAULT_HOST := ""
 const DEFAULT_PORT := 7777
-const API := "https://d1wjup3gcbd6an.cloudfront.net"
+const API := "https://neh.astrialtech.com"
 const DEFAULT_SKIN := "skin-mac-dinh"
 # Shop item ids (seeds/shop_items.json in neh-school-cloud) map to a Rocketbox look.
 const SKINS := {
