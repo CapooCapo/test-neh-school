@@ -78,6 +78,11 @@ func make_hint() -> Dictionary:
 	return {"centre": target.global_position + Vector3(drift.x, 0, drift.y), "radius": radius}
 
 func _physics_process(delta: float) -> void:
+	if world.get("online_role") == "client":
+		# The local guard is only a picture driven by server snapshots; still spawn his body once.
+		if not started and _ready_to_hunt():
+			start()
+		return
 	if not started:
 		if _ready_to_hunt():
 			start()

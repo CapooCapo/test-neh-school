@@ -16,6 +16,10 @@ var online_panel: Control
 var music: AudioStreamPlayer
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--server"):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/server_boot.tscn")
+		set_process(false)
+		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if DisplayServer.get_name() != "headless":
@@ -171,6 +175,8 @@ func show_chapters() -> void:
 		var chapter: Dictionary = Progress.CHAPTERS[i]
 		var open: bool = Progress.unlocked(i)
 		_button("%s · %s" % [chapter.title, chapter.text] if open else "Chưa mở khóa", Progress.enter.bind(get_tree(), i), open, true)
+	# Night 1 is the co-op night: the same chapter has a lobby to invite friends on the game server.
+	_button("Chơi mạng · Đêm 1 (sảnh chờ)", show_multiplayer, true, true)
 	_button("Quay lại", show_singleplayer)
 
 func show_settings() -> void:

@@ -63,6 +63,16 @@ func run() -> void:
 	var inv: Array = me.get("inventory", [])
 	check(inv.any(func(i: Dictionary) -> bool: return str(i.get("itemId", "")) == "phan" and int(i.get("qty", 0)) >= 1), "inventory has Phấn")
 
+	# Skins: the default skin is always owned; equipping the default + rename are cheap checks.
+	var eq_default: Dictionary = await cloud.equip_skin("skin-mac-dinh")
+	check(bool(eq_default.get("ok", false)) and cloud.player_equipped_skin() == "skin-mac-dinh", "equip default skin → /api/me/equip ok")
+	var renamed: Dictionary = await cloud.set_player_name("Học sinh %d" % (Time.get_ticks_msec() % 10000))
+	check(bool(renamed.get("ok", false)) and str(cloud.profile.get("player", {}).get("name", "")) == str(renamed.get("name", "?")), "rename player → '%s'" % str(renamed.get("name", "?")))
+	var unowned: Dictionary = await cloud.equip_skin("skin-tham-tu")
+	check(str(unowned.get("error", "")) == "NOT_OWNED", "equipping an unowned skin refused (NOT_OWNED)")
+	var srv: Dictionary = await cloud.server_status()
+	check(srv.has("state") and str(srv.get("host", "")) != "", "GET /api/server → state %s, host %s:%s" % [str(srv.get("state", "?")), str(srv.get("host", "?")), str(srv.get("port", "?"))])
+
 	# Over-budget purchase must fail cleanly (Step Functions Catch → MarkFailed) and keep the wallet.
 	var money_after_buy: int = cloud.player_money()
 	var failed: Dictionary = await cloud.buy("may-anh", 99)
@@ -80,8 +90,12 @@ func run() -> void:
 	var stale: Dictionary = await cloud._api(HTTPClient.METHOD_POST, "/api/me/save", {"save": {"chapter": "stale"}, "version": 0})
 	check(str(stale.get("error", "")) == "VERSION_CONFLICT", "stale save version refused (VERSION_CONFLICT)")
 
-	# Leaderboard.
-	var score := 100 + randi() % 200
+	# Leaderboard. This account keeps its best, so beat it by one second instead of guessing a random.
+	var previous_best := 1000000
+	for entry in cloud.profile.get("scores", []):
+		if entry is Dictionary and str(entry.get("board", "")) == "night1:speed":
+			previous_best = mini(previous_best, int(entry.get("score", 1000000)))
+	var score: int = maxi(1, previous_best - 1 - randi() % 3) if previous_best < 1000000 else 120 + randi() % 200
 	var submitted: Dictionary = await cloud.submit_score("night1:speed", score, {"source": "godot-validate"})
 	check(submitted.get("improved", false) == true and int(submitted.get("rank", 0)) >= 1, "score submitted, rank %s" % str(submitted.get("rank", "?")))
 	var board: Dictionary = await cloud.fetch_leaderboard("night1:speed")
