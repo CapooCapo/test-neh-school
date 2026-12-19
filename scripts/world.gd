@@ -28,6 +28,11 @@ var school_day: Node
 var hunt: Node
 # Night 1's four students (hunt_team.gd); null on other nights.
 var team: Node
+# Online co-op: "server" (AWS game server, headless sim) or "client" (own player + avatars).
+var online_role := ""
+var online_players: Array = []
+var online_ctx: Dictionary = {}
+var online_play: Node = null
 # Night 1's kiting loops (kiting_course.gd); null on other nights.
 var kiting: Node3D
 # A longer breath on Night 1: running is how a chase is stretched out, not how it is won.
@@ -74,6 +79,12 @@ func _build_city_backdrop() -> void:
 	CityBuilder.new().build(city, CityPlan.new(CityPlan.layout()))
 
 func _ready() -> void:
+	if online_role == "" and get_tree().has_meta("online_match"):
+		var ctx = get_tree().get_meta("online_match")
+		get_tree().remove_meta("online_match")
+		if ctx is Dictionary:
+			online_ctx = ctx
+			online_role = "client"
 	preload("res://scripts/campus_fixes.gd").apply(self)
 	_build_ui()
 	VisualUpgrade.apply(self)
@@ -139,7 +150,11 @@ func _ready() -> void:
 	Settings.track(normal_environment)
 	player.damaged.connect(_on_damage)
 	player.died.connect(_on_death)
-	if get_tree().has_meta("night_one"):
+	if online_role == "server":
+		call_deferred("_begin_night_one_online")
+	elif online_role == "client":
+		call_deferred("_begin_night_one_online_client")
+	elif get_tree().has_meta("night_one"):
 		get_tree().remove_meta("next_survival_run")
 		call_deferred("_begin_night_one")
 	elif get_tree().has_meta("chapter_gate"):
@@ -234,11 +249,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_F7:
 			show_performance = not show_performance
 			performance_label.visible = show_performance
-		if event.keycode == KEY_R:
+		if event.keycode == KEY_R and online_role != "client":
 			get_tree().set_meta("next_survival_run", survival.active)
 			get_tree().reload_current_scene()
 		if survival.finished:
-			if survival.won and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+			if survival.won and online_role != "client" and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 				if get_tree().has_meta("chapter_corridor"):
 					get_tree().remove_meta("chapter_corridor")
 				if get_tree().has_meta("night_one"):
@@ -379,8 +394,7 @@ func _begin_school_day() -> void:
 	add_child(school_day)
 	school_day.setup(self)
 
-func _begin_night_one() -> void:
-	Progress.mark("night1")
+func _night_one_scene_setup() -> void:
 	guard_night = true
 	# Night 1's yards carry vault walls and crawl gaps; the guard's map knows them.
 	var course := preload("res://scripts/kiting_course.gd")
@@ -391,6 +405,10 @@ func _begin_night_one() -> void:
 		$Navigation.navigation_mesh = load(course.NAVIGATION)
 	survival.start_run(false)
 	progression.begin_night_one()
+
+func _begin_night_one() -> void:
+	Progress.mark("night1")
+	_night_one_scene_setup()
 	var gear := Gear.read()
 	player.inventory.assign(Gear.loadout(gear))
 	player.select_item("torch")
@@ -403,6 +421,61 @@ func _begin_night_one() -> void:
 	hunt.hunting_night = true
 	notify("Đêm 1 · Cả nhóm trụ tới 06:00 · Bị bắt thì chờ đồng đội cứu")
 
+# The navigation map is synced on a physics tick after the mesh is assigned; spawning a puppet
+# or the guard before that returns the origin for every nav query and puts the guard on top of a
+# fresh player. Wait for the first sync before setting the team up.
+func _wait_navigation_ready() -> void:
+	var map: RID = get_world_3d().navigation_map
+	var probe := Vector3(12.0, 0.05, 75.2)
+	for i in range(240):
+		await get_tree().physics_frame
+		if NavigationServer3D.map_get_iteration_id(map) == 0:
+			continue
+		var got := NavigationServer3D.map_get_closest_point(map, probe)
+		if got != Vector3.ZERO and got.distance_to(probe) < 4.0:
+			await get_tree().physics_frame
+			return
+
+# Dedicated server: the real school runs headless; each connected player is a puppet.
+func _begin_night_one_online() -> void:
+	_night_one_scene_setup()
+	await _wait_navigation_ready()
+	player.max_stamina = HUNT_STAMINA
+	player.stamina = HUNT_STAMINA
+	team = preload("res://scripts/hunt_team.gd").new()
+	add_child(team)
+	team.setup_online_server(self, online_players)
+	hunt.hunting_night = true
+
+# Game client: own player with normal controls, avatars + guard driven by server snapshots.
+func _begin_night_one_online_client() -> void:
+	_night_one_scene_setup()
+	await _wait_navigation_ready()
+	var gear := Gear.read()
+	player.inventory.assign(Gear.loadout(gear))
+	player.select_item("torch")
+	player.stamina_care = 1.0 - Gear.BOOST_CARE * gear.boosts
+	player.max_stamina = HUNT_STAMINA
+	player.stamina = HUNT_STAMINA
+	survival.online_client = true
+	team = preload("res://scripts/hunt_team.gd").new()
+	add_child(team)
+	team.setup_online_client(self, online_ctx.get("members", []), int(online_ctx.get("you", multiplayer.get_unique_id())))
+	hunt.hunting_night = true
+	if not hunt.started and hunt._ready_to_hunt():
+		hunt.start()
+	hunt.set_physics_process(false)
+	if hunt.hunter != null:
+		hunt.hunter.set_physics_process(false)
+		hunt.hunter.set_process(false)
+		hunt.hunter.set_process_unhandled_input(false)
+	online_play = preload("res://scripts/net/online_play.gd").new()
+	online_play.name = "OnlinePlay"
+	online_play.world = self
+	online_play.ctx = online_ctx
+	add_child(online_play)
+	notify("Đêm 1 · Chơi mạng · %d người · Trụ tới 06:00" % team.members.size())
+
 func simulation_active() -> bool:
 	return (progression == null or not progression.narrative_paused()) and player.enabled and player.health > 0 and (not map_panel.visible or survival != null and survival.active) and not paused_by_user and (survival == null or not survival.opening.playing and not survival.finished)
 
@@ -411,6 +484,8 @@ func night_hunt() -> bool:
 	return guard_night
 
 func emit_noise(position_heard: Vector3, radius: float, source: String) -> void:
+	if online_play != null:
+		online_play.net_noise(position_heard, radius, source)
 	# The prologue's guard listens through the story; Night 1's through the hunt director.
 	if progression != null and simulation_active():
 		progression.hear_noise(position_heard, radius, source)

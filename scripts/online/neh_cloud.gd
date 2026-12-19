@@ -18,7 +18,7 @@ signal ws_state_changed(open: bool)
 signal shop_rotated(info: Dictionary)
 signal news_published(info: Dictionary)
 
-const DEFAULT_API := "https://d1wjup3gcbd6an.cloudfront.net"
+const DEFAULT_API := "https://neh.astrialtech.com"
 const CFG_PATH := "user://neh_cloud.cfg"
 const API_ALPHABET := "abcdefghjkmnpqrstuvwxyz23456789"
 
@@ -43,13 +43,18 @@ func _ready() -> void:
 	api_base = OS.get_environment("NEH_CLOUD_API").strip_edges()
 	var saved := _load_cfg()
 	if api_base == "":
-		api_base = str(saved.get("api_base", "")).strip_edges()
-	if api_base == "":
+		# The stable domain from DEFAULT_API always wins over a cached value: an old
+		# CloudFront hostname saved by a previous session must not pin the client to
+		# a dead deployment. NEH_CLOUD_API is still the explicit override.
 		api_base = DEFAULT_API
 	api_base = api_base.rstrip("/")
-	region = str(saved.get("region", ""))
-	client_id = str(saved.get("client_id", ""))
-	ws_url = str(saved.get("ws_url", ""))
+	# Always discover region/client_id/ws_url from the live config.js: after a
+	# redeploy the Cognito pool/client and WebSocket URL change while the cached
+	# user://neh_cloud.cfg still holds the previous stack's identifiers. Only the
+	# guest username/password are cached.
+	region = ""
+	client_id = ""
+	ws_url = ""
 	set_process(true)
 
 # ---------------------------------------------------------------- config
@@ -254,6 +259,36 @@ func get_me() -> Dictionary:
 	if d.has("player"):
 		profile = d
 	return d
+
+# ---------------------------------------------------------------- identity + skins
+
+func player_equipped_skin() -> String:
+	return str(profile.get("player", {}).get("equippedSkin", "skin-mac-dinh"))
+
+func owns(item_id: String) -> bool:
+	for entry in profile.get("inventory", []):
+		if entry is Dictionary and str(entry.get("itemId", "")) == item_id and int(entry.get("qty", 0)) >= 1:
+			return true
+	return false
+
+func equip_skin(item_id: String) -> Dictionary:
+	var d := await _api(HTTPClient.METHOD_POST, "/api/me/equip", {"itemId": item_id})
+	if bool(d.get("ok", false)):
+		if profile.get("player") is Dictionary:
+			profile.player["equippedSkin"] = item_id
+	return d
+
+func set_player_name(new_name: String) -> Dictionary:
+	var d := await _api(HTTPClient.METHOD_POST, "/api/me/profile", {"name": new_name})
+	if bool(d.get("ok", false)):
+		await get_me()
+	return d
+
+func server_status() -> Dictionary:
+	return await _api(HTTPClient.METHOD_GET, "/api/server", null, false)
+
+func wake_server() -> Dictionary:
+	return await _api(HTTPClient.METHOD_POST, "/api/server/wake", {}, true)
 
 func health() -> Dictionary:
 	return await _api(HTTPClient.METHOD_GET, "/api/health", null, false)

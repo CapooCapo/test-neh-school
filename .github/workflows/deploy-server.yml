@@ -1,0 +1,112 @@
+name: Deploy game server
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['server-v*']
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-neh-game-server
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  AWS_DEFAULT_REGION: ap-southeast-1
+  GODOT_VERSION: 4.7.2-stable
+
+jobs:
+  deploy-server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::227281812960:role/neh-school-github-actions
+          aws-region: ap-southeast-1
+
+      - name: Install Godot + export templates
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          install -m 755 /tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64 "$HOME/.local/bin/godot"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --version
+          TEMPLATE_VER="${GODOT_VERSION%-stable}.stable"
+          mkdir -p "$HOME/.local/share/godot/export_templates/${TEMPLATE_VER}"
+          curl -fsSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/godot-templates
+          mv /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/${TEMPLATE_VER}/"
+          ls "$HOME/.local/share/godot/export_templates/${TEMPLATE_VER}/" | grep -E "linux" | head
+
+      - name: Export Linux Server build
+        run: |
+          set -euo pipefail
+          mkdir -p build/server
+          # Godot needs the imported asset cache (.godot/imported) before exporting. On a
+          # fresh runner the first --import has been seen to only scan/register classes and
+          # skip the reimport stage, producing a tiny 12 MB PCK with missing .glb/.ctex
+          # resources (server crashes when loading the Night 1 world). Verify the cache and
+          # retry import until it is populated before exporting.
+          for i in 1 2 3; do
+            godot --headless --path . --import
+            COUNT=$(find .godot/imported -type f 2>/dev/null | wc -l)
+            echo "import pass $i: $COUNT imported files"
+            if [ "$COUNT" -ge 100 ]; then break; fi
+            rm -rf .godot
+          done
+          if [ "${COUNT:-0}" -lt 100 ]; then
+            echo "asset import failed (imported files: ${COUNT:-0})" >&2
+            exit 1
+          fi
+          godot --headless --path . --export-release "Linux Server" build/server/NEH-School-Server.x86_64
+          ls -lh build/server
+          PCK_SIZE=$(stat -c%s build/server/NEH-School-Server.pck)
+          echo "pck bytes: $PCK_SIZE"
+          if [ "$PCK_SIZE" -lt 100000000 ]; then
+            echo "exported PCK is missing imported assets ($PCK_SIZE bytes)" >&2
+            exit 1
+          fi
+
+      - name: Upload artifact to S3 and restart via SSM
+        run: |
+          set -euo pipefail
+          BUCKET=$(aws ssm get-parameter --name /neh-school/game-artifacts-bucket --query Parameter.Value --output text)
+          tar -czf /tmp/neh-server.tar.gz -C build/server .
+          aws s3 cp --only-show-errors /tmp/neh-server.tar.gz "s3://${BUCKET}/server/neh-server.tar.gz"
+          INSTANCE=$(aws ec2 describe-instances             --filters Name=tag:neh-role,Values=game-server Name=instance-state-name,Values=pending,running,stopping,stopped             --query 'Reservations[].Instances[].InstanceId' --output text | awk '{print $1}')
+          if [ -z "$INSTANCE" ]; then echo "no game server instance found" >&2; exit 1; fi
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE" --query 'Reservations[0].Instances[0].State.Name' --output text)
+          if [ "$STATE" != "running" ]; then
+            aws ec2 start-instances --instance-ids "$INSTANCE"
+            aws ec2 wait instance-running --instance-ids "$INSTANCE"
+          fi
+          echo "waiting for SSM on $INSTANCE..."
+          for i in $(seq 1 40); do
+            PING=$(aws ssm describe-instance-information               --filters Key=InstanceIds,Values="$INSTANCE"               --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null || echo None)
+            [ "$PING" = "Online" ] && break
+            sleep 5
+          done
+          [ "${PING:-}" = "Online" ] || { echo "SSM agent not online on $INSTANCE" >&2; exit 1; }
+          COMMAND_ID=$(aws ssm send-command             --instance-ids "$INSTANCE"             --document-name "AWS-RunShellScript"             --parameters 'commands=["systemctl stop neh-server || true","/usr/local/bin/neh-fetch.sh force","systemctl enable neh-server","systemctl restart neh-server","sleep 6","systemctl is-active neh-server"]'             --comment "deploy NEH School game server (GitHub Actions)"             --query 'Command.CommandId' --output text)
+          echo "ssm command $COMMAND_ID"
+          for i in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE" --query Status --output text 2>/dev/null || echo Pending)
+            if [ "$STATUS" != "Pending" ] && [ "$STATUS" != "InProgress" ]; then
+              aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE" --query 'StandardOutputContent' --output text
+              echo "status: $STATUS"
+              [ "$STATUS" = "Success" ]
+              exit $?
+            fi
+            sleep 5
+          done
+          echo "SSM deploy still running: $COMMAND_ID" >&2
+          exit 1

@@ -77,7 +77,7 @@ Khu A là khối chữ U ba tầng quanh sân trong có đài phun, khu B ở ph
 | Khu phố | `scripts/town/`, `scripts/chess/`, `scripts/caro/` |
 | Ngày 2 ở trường | `scripts/day/` (`school_day.gd` điều phối, `school_life.gd` học sinh khắp trường), `data/school_day.json`, `data/class_questions.json` |
 | Liên kết với web | `scripts/arg_bridge.gd` |
-| Chơi mạng & Cửa hàng trực tuyến | `scripts/online/neh_cloud.gd`, `scripts/online/online_panel.gd` ([ONLINE](docs/ONLINE.md)) |
+| Chơi mạng & Cửa hàng trực tuyến | `scripts/online/*`, `scripts/net/*` ([ONLINE](docs/ONLINE.md)) |
 
 ## Kiểm tra
 
@@ -94,7 +94,8 @@ godot --headless --path . --fixed-fps 60 --script tools/validate_school_day.gd
 godot --headless --path . --fixed-fps 60 --script tools/validate_school_evening.gd
 godot --headless --path . --fixed-fps 60 --script tools/validate_job_events.gd
 godot --path . --script tools/validate_phone.gd --resolution 1600x900
-godot --headless --path . --script tools/validate_cloud.gd    # cần mạng: cloud AWS thật (docs/ONLINE.md)
+godot --headless --path . --script tools/validate_cloud.gd       # cần mạng: cloud AWS thật (docs/ONLINE.md)
+godot --headless --path . --script tools/validate_online_play.gd # sảnh + Đêm 1 chơi chung, 2 client headless + máy chủ (docs/ONLINE.md)
 node hub/test/webs.js
 node hub/test/game_link.js
 ```

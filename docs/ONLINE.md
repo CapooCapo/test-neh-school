@@ -1,46 +1,74 @@
 # Chơi mạng & Cửa hàng trực tuyến (NEH School Online)
 
-Hai mục **Chơi mạng** và **Cửa hàng** ở menu chính giờ nối tới backend serverless trên AWS
-(Cognito + API Gateway HTTP/WebSocket + Lambda + DynamoDB + Step Functions + EventBridge + S3/CloudFront + WAF).
-Mã hạ tầng (Terraform) và backend nằm ở repo riêng:
+Hai mục **Chơi mạng** và **Cửa hàng** ở menu chính nối tới hệ thống online thật trên AWS:
+tài khoản/ví/tiến trình/skin đi qua backend serverless (Cognito + API Gateway HTTP/WS + Lambda +
+DynamoDB + Step Functions + EventBridge + S3/CloudFront + WAF), còn **sảnh chờ và màn Đêm 1 chơi
+chung** chạy trên một **máy chủ Godot headless (EC2)** — xem repo hạ tầng
 [`Hazhaz1412/neh-school-cloud`](https://github.com/Hazhaz1412/neh-school-cloud).
 
-Backend đang chạy tại `https://d1wjup3gcbd6an.cloudfront.net` (CloudFront). Đổi địa chỉ bằng biến môi trường
-`NEH_CLOUD_API` hoặc file `user://neh_cloud.cfg` (mục `[cloud] api_base=...`).
+- API/show-tech: `https://neh.astrialtech.com`
+- Máy chủ game Godot: `13.215.43.186:7777` (UDP, ENet) — địa chỉ lấy động từ `GET /api/server`
+- Đổi API: biến môi trường `NEH_CLOUD_API` hoặc `user://neh_cloud.cfg` (`[cloud] api_base=...`)
+- Đổi máy chủ game: `NEH_GAME_SERVER=host[:port]` hoặc `user://neh_cloud.cfg` (`[cloud] game_server=...`)
 
-## Trong game
+## Có gì trong game
 
 | Mục | File | Việc nó làm |
 | --- | --- | --- |
-| Client | `scripts/online/neh_cloud.gd` | Đọc `config.js` của máy chủ, tự tạo tài khoản khách (`hocsinh_xxxxx`) rồi đăng nhập Cognito (`SignUp` + `USER_PASSWORD_AUTH`), gọi API, mở WebSocket có token. Không nối được thì mọi lời gọi trả lỗi êm, game vẫn chơi offline bình thường. |
-| Giao diện | `scripts/online/online_panel.gd` | Thẻ toàn màn hình (cùng kiểu thẻ Cài đặt): **Cửa hàng** (danh mục, giá, hàng xoay vòng, mua → poll đơn Step Functions) và **Chơi mạng** (tạo phòng, tìm phòng, vào bằng mã, danh sách thành viên, sẵn sàng, bắt đầu, chat phòng). |
-| Menu | `scripts/main_menu.gd` | "Chơi mạng" → `_open_online("lobby")`, "Cửa hàng" → `_open_online("shop")`. |
+| Tài khoản + tiệm | `scripts/online/neh_cloud.gd` | Tự tạo tài khoản khách (`hocsinh_xxxxx`) rồi đăng nhập Cognito, gọi API (ví, tiệm, mua qua Step Functions, lưu mây, xếp hạng, đổi tên, mặc skin), mở WebSocket. Không nối được thì mọi lời gọi trả lỗi êm, game vẫn chơi offline bình thường. |
+| Giao diện online | `scripts/online/online_panel.gd` | Một thẻ toàn màn hình: **ĐÊM 1 · SẢNH CHỜ** (tạo phòng, tìm phòng, vào bằng mã, copy mã, sẵn sàng, bắt đầu, chat phòng, đổi tên, xem trước nhân vật 3D) và **Cửa hàng** (đồ + danh mục skin, mua, mặc). |
+| Sảnh + trận mạng | `scripts/net/net_client.gd`, `net_rpc.gd`, `server_boot.gd`, `server_match.gd`, `net_puppet.gd`, `online_play.gd`, `net_avatar.gd` | Client ENet tới máy chủ game; server giữ phòng, xác thực token bằng `/api/me`, chạy mô phỏng Đêm 1 và gửi trạng thái; client gửi vị trí/trạng thái và vẽ bác bảo vệ + đồng đội từ snapshot. |
+| Nhân vật/skin | `scripts/online/skins.gd` | 7 trang phục: mặc định miễn phí + 6 món mua ở tiệm (120–240$), mỗi món map sang một nhân vật Rocketbox và hiện trong sảnh, dưới tên người chơi trong trận. |
+| Vào màn | `scripts/main_menu.gd` | "Chơi mạng" → sảnh chờ; "Cửa hàng" → tiệm; trong Chọn chương cũng có "Chơi mạng · Đêm 1 (sảnh chờ)". |
+| Trong màn Đêm 1 | `scripts/world.gd`, `hunt_team.gd`, `hunt_director.gd`, `survival_director.gd` | Chế độ `online` server/client: server dựng cảnh trường thật ở chế độ headless và dùng lại nguyên luật của `hunt_team`/`guard_hunter`; client điều khiển nhân vật bình thường, bác bảo vệ và đồng đội là hình ảnh do server dẫn. |
 
-- **Cửa hàng**: `POST /api/shop/buy` tạo đơn `PENDING` rồi Step Functions `neh-checkout` giữ kho → trừ tiền →
-  cấp đồ → hoàn tất đơn → phát EventBridge. Thiếu tiền/hết hàng thì đơn `FAILED` kèm `failReason`, ví không đổi.
-  WebSocket báo `{type:"order"}` khi đơn xong.
-- **Chơi mạng**: phòng 4 người (tối đa 8), mã 4 ký tự; chủ phòng bấm Bắt đầu (`OPEN → PLAYING`); chat phòng đi
-  qua WebSocket action `room_chat`. Hiện là **sảnh phòng + chat** — phần vào trận co-op thật vẫn là việc gameplay
-  tiếp theo, backend đã sẵn sàng (trạng thái phòng `PLAYING` + sự kiện `started`).
-- Điểm/xếp hạng và lưu tiến trình mây đã có trong client (`submit_score`, `fetch_leaderboard`, `save_progress`,
-  `load_progress`) để nối vào vòng chơi sau.
+## Chơi thế nào
+
+1. Menu chính → **Chơi mạng** (hoặc Chọn chương → *Chơi mạng · Đêm 1*). Game đăng nhập bằng tài khoản khách Cognito, hỏi `GET /api/server`; nếu máy EC2 đang tắt thì gọi `POST /api/server/wake` (cần khoảng 15–40 giây để máy khởi động lại) rồi tự kết nối lại.
+2. Trong **sảnh chờ**: bấm **TẠO PHÒNG MỚI** → nhận mã 4 ký tự, gửi mã cho bạn; bạn bấm **VÀO BẰNG MÃ** hoặc **TÌM PHÒNG**. Tối đa 4 người/phòng (server cho tới 8).
+3. Cả phòng bấm **SẴN SÀNG**, chủ phòng bấm **BẮT ĐẦU ĐÊM 1**. Mọi người cùng vào `scenes/school_runtime.tscn` chế độ online.
+4. Trong Đêm 1: điều khiển như chơi đơn. **Bác bảo vệ là thật trên server** — thấy tiếng động/đèn pin/người là đuổi, tóm, lôi vào phòng giam 101/108/1101/1105. Bị tóm: bấm A/D luân phiên để vùng thoát; bị nhốt: đồng đội đứng ngoài cửa giữ **E** 3 giây để mở khóa. Trụ tới 06:00 để thắng; cả nhóm bị bắt cùng lúc là thua.
+5. Server gửi trạng thái 10 lần/giây (vị trí/hướng/animation bác bảo vệ; vị trí/trạng thái/mạng/jail/kháng cự của từng người; đồng hồ đêm). Client gửi 15 lần/giây vị trí/trạng thái của mình; tiếng bước chân, tiếng động, phím kháng cự gửi thành sự kiện ENet.
+
+## Cửa hàng & skin
+
+- `GET /api/shop` trả 18 món: 12 đồ dùng trong Đêm 1 (kinds battery/medicine/…, đã seed) và 6 **skin** (`kind: "skin"`): `skin-hoc-tro` 120$, `skin-lop-truong` 140$, `skin-phong-vien` 160$, `skin-giao-vien` 200$, `skin-thay-giao` 200$, `skin-tham-tu` 240$. Mặc định `skin-mac-dinh` miễn phí.
+- Mua: `POST /api/shop/buy` → Step Functions `neh-checkout` (giữ kho → trừ tiền → cấp đồ → COMPLETED/FAILED). Tiền lấy từ ví trong DynamoDB `neh-players` (khởi đầu 300$).
+- Mặc: `POST /api/me/equip {itemId}` — chỉ món `kind: "skin"` và phải có trong `neh-inventory` (trừ mặc định). Trạng thái lưu ở `players.equippedSkin`, `GET /api/me` trả về.
+- Đổi tên: `POST /api/me/profile {name}` (2–24 ký tự) → tên hiện trong sảnh, trên đầu nhân vật với đồng đội.
+- Skin đang mặc hiện trên nhân vật 3D ở sảnh/cửa hàng (góc phải) và trên avatar của bạn trong mắt đồng đội Đêm 1.
+
+## Máy chủ game (EC2)
+
+- Terraform `game_server.tf` tạo 1 EC2 `t3.small` (x86_64, AL2023, 20 GB gp3) + Elastic IP `13.215.43.186` + security group mở UDP 7777 + IAM role SSM + bucket S3 `neh-school-game-artifacts-227281812960` chứa bản build.
+- `scripts/deploy_server.sh` (bên `neh-school-cloud`) đóng gói `build/server/`, đẩy lên S3 và qua **SSM** (không mở cổng SSH) chạy `neh-fetch.sh force` + `systemctl restart neh-server`.
+- Systemd `neh-server` chạy `NEH-School-Server.x86_64 --headless -- --server --port=7777`; service tự tải bản build từ S3 khi máy vừa bật.
+- Máy tự **tắt sau 5 phút không có ai kết nối** (`/var/lib/neh-server/idle` do server ghi, timer `neh-idle.timer`; `poweroff` → stop vì `InstanceInitiatedShutdownBehavior=stop`). Mở lại bằng `POST /api/server/wake` (cần JWT, Lambda `api-server`) — game chỉ gọi khi người đầu tiên bấm tạo/tìm/vào phòng trong sảnh, rồi tự kết nối lại.
+- Mỗi máy chủ chạy **một trận cùng lúc** (phòng khác bấm Bắt đầu sẽ nhận thông báo "Máy chủ đang có trận khác"). Server nằm trong 1 process ~440 MB RAM, tải cảnh trường headless mất ~10–20 giây.
+- Đăng nhập server: client gửi access token Cognito; server gọi `GET {API}/api/me` để lấy tên + skin + đồ sở hữu. Không có khoá AWS nào trong game server.
 
 ## Kiểm tra
 
 ```sh
-# 1. Client Godot chạy thật với cloud thật: đăng nhập, chat WS, mua hàng, mua thiếu tiền, lưu mây,
-#    xếp hạng, phòng (tạo → sẵn sàng → bắt đầu → chat phòng → rời).
+# 1. Client Godot với cloud thật: mua, skin mặc định, đổi tên, chặn skin chưa mua, /api/server, lưu mây, xếp hạng, phòng serverless
 godot --headless --path . --script tools/validate_cloud.gd
 
-# 2. Chụp ảnh 3 màn hình online (cần display): docs/online-shop.png, online-lobby.png, online-room.png
-godot --path . --script tools/capture_online.gd --resolution 1600x900
+# 2. Hai client Godot headless thật + máy chủ game headless: sảnh (tạo/vào bằng mã/sẵn sàng/bắt đầu),
+#    vào Đêm 1, đồng bộ vị trí + bác bảo vệ + đồng hồ, bị bắt → nhốt → đồng đội cứu
+godot --headless --path . --script tools/validate_online_play.gd
+#    Kiểm tra với máy chủ EC2 thật:
+NEH_ONLINE_HOST=13.215.43.186 NEH_ONLINE_PORT=7777 godot --headless --path . --script tools/validate_online_play.gd
+
+# 3. Chụp ảnh giao diện (cần display): docs/online-shop.png, online-shop-skins.png, online-lobby.png, online-room.png
+DISPLAY=:0 godot --path . --script tools/capture_online.gd --resolution 1600x900
 ```
 
-`validate_cloud.gd` cần mạng; đặt `NEH_CLOUD_API` nếu trỏ sang bản triển khai khác. Tài khoản khách được
-tạo ngẫu nhiên mỗi lần chạy máy mới và lưu ở `user://neh_cloud.cfg`.
+Bên `neh-school-cloud`: `node backend/tools/smoke.mjs` kiểm tra cả API skin/equip/profile, `/api/server`, và `NEH_ONLINE_HOST=... godot ... validate_online_play.gd` kiểm tra trận thật trên EC2.
 
-## Bảo mật
+## Bảo mật / giới hạn
 
-- Token Cognito (access token 60 phút) nằm trong `user://neh_cloud.cfg` cạnh tài khoản khách tự sinh; không có
-  khoá AWS nào trong game.
+- Access token Cognito (60 phút) và tài khoản khách nằm trong `user://neh_cloud.cfg`; không có khoá AWS trong game.
+- Kênh ENet (UDP 7777) chưa mã hoá từng gói — dùng cho game sinh viên/demo, đừng gửi dữ liệu nhạy cảm. Có thể bọc DTLS hoặc chuyển sang WebSocket TLS sau.
+- Server tin vị trí client gửi (client-authoritative movement) nhưng **luật bắt/nhốt/cứu/đồng hồ do server quyết định**; client không tự cứu được mình.
+- `/api/server` công khai (trạng thái + địa chỉ), `POST /api/server/wake` cần đăng nhập Cognito và có throttle của API Gateway.
 - Không gửi dữ liệu nào khi người chơi không mở hai mục online này.

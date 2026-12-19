@@ -45,15 +45,16 @@ func start() -> void:
 	hunter.global_position = _far_point(world.player.global_position)
 
 func _far_point(from: Vector3) -> Vector3:
-	var best := from
+	var best := from + Vector3(0, 0, -60)
 	var reach := -1.0
-	var map: RID = world.get_world_3d().navigation_map
 	for point in world.campus_patrol_route(0):
 		var distance: float = point.distance_to(from)
 		if distance > reach and absf(point.y) < 1.0:
 			reach = distance
 			best = point
-	return NavigationServer3D.map_get_closest_point(map, best) + Vector3.UP * 0.05
+	# Use the patrol point itself: the navigation map may not have synced yet and a failed
+	# closest-point query would put the guard at the origin, right on top of the spawn.
+	return best + Vector3.UP * 0.05
 
 # The guard is told about one student at a time: mostly the nearest, now and then another.
 func prey(nearest_only := false) -> CharacterBody3D:
@@ -78,6 +79,11 @@ func make_hint() -> Dictionary:
 	return {"centre": target.global_position + Vector3(drift.x, 0, drift.y), "radius": radius}
 
 func _physics_process(delta: float) -> void:
+	if world.get("online_role") == "client":
+		# The local guard is only a picture driven by server snapshots; still spawn his body once.
+		if not started and _ready_to_hunt():
+			start()
+		return
 	if not started:
 		if _ready_to_hunt():
 			start()
