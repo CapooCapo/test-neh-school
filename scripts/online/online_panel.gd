@@ -26,6 +26,7 @@ var online := -1
 var _busy := false
 var _wired := false
 var _leaving := false
+var _entering_match := false
 
 # lobby / Godot game server
 var net: Node
@@ -160,11 +161,23 @@ func _exit_tree() -> void:
 	_leave_before_close()
 
 func _leave_before_close() -> void:
-	if _leaving:
+	if _leaving or _entering_match:
 		return
 	_leaving = true
-	if net != null and net.is_inside_tree() and net_rpc != null and net_rpc.is_inside_tree() and not room.is_empty() and net.is_connected_to_server():
+	if net == null or not is_instance_valid(net):
+		return
+	if net.is_inside_tree() and net_rpc != null and net_rpc.is_inside_tree() and not room.is_empty() and net.is_connected_to_server():
 		net_rpc.request_leave()
+	# Give the reliable leave RPC a moment to flush, then drop the connection so the game server
+	# sees no players and can auto-stop the EC2 instance when nobody is playing.
+	var ref: Node = net
+	var opened := int(ref.session)
+	var timer: SceneTreeTimer = get_tree().create_timer(0.25)
+	if timer != null:
+		timer.timeout.connect(func() -> void:
+			if is_instance_valid(ref) and ref.is_inside_tree() and int(ref.session) == opened:
+				ref.close()
+		)
 
 func _wire_net() -> void:
 	if _wired or net == null:
@@ -253,10 +266,12 @@ func _open() -> void:
 		return
 	_set_status("Đang mở sổ tài khoản (Cognito)…", FADED)
 	var ok: bool = await cloud.connect_cloud()
-	if not ok:
-		_set_status("Không nối được cổng trường — chơi offline vẫn bình thường.", BAD)
-		_clear_content()
-		content.add_child(_text("Kiểm tra mạng rồi mở lại. Địa chỉ máy chủ: " + str(cloud.api_base), 17, FADED))
+	if ok:
+		# connect_cloud emits cloud_ready, which runs _on_cloud_ready once.
+		return
+	_set_status("Không nối được cổng trường — chơi offline vẫn bình thường.", BAD)
+	_clear_content()
+	content.add_child(_text("Kiểm tra mạng rồi mở lại. Địa chỉ máy chủ: " + str(cloud.api_base), 17, FADED))
 
 func _on_cloud_ready(profile: Dictionary) -> void:
 	_set_status("Đã nối · " + _account_line(), GOOD)
@@ -726,6 +741,7 @@ func _status_name(status: String) -> String:
 func _on_match_started(data: Dictionary) -> void:
 	if mode != "lobby":
 		return
+	_entering_match = true
 	var ctx := {
 		"code": str(data.get("code", "")),
 		"you": int(data.get("you", _my_peer())),

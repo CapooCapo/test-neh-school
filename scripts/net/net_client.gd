@@ -10,6 +10,7 @@ signal disconnected(reason: String)
 var net_rpc: Node
 var peer: ENetMultiplayerPeer
 var is_server := false
+var session := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -35,6 +36,7 @@ func start_server(port: int, max_peers := 16) -> bool:
 
 func connect_to(host: String, port: int) -> void:
 	close()
+	session += 1
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_client(host, port)
 	if err != OK:
