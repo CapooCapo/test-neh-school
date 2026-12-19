@@ -37,6 +37,11 @@ func set_target(point: Vector3, yaw: float) -> void:
 	target_yaw = yaw
 
 func _physics_process(delta: float) -> void:
+	# The guard's grace window after a break-free/rescue has to tick down here too: a puppet is
+	# not a Player node, so nothing else decrements it. Stuck at 2 s it stays "exposed" == false
+	# forever and the guard can hear the puppet but never see or seize it again.
+	if invulnerable_time > 0.0:
+		invulnerable_time = maxf(0.0, invulnerable_time - delta)
 	if not have_target:
 		return
 	var before := global_position
