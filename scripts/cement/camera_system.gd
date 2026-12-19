@@ -1,11 +1,13 @@
 extends Node
 # Night 2's security cameras and the room they are watched from.
-# - Six cameras (security_camera.gd) on the halls, a classroom and the principal's office. The red
+# - Nine cameras (security_camera.gd), one for each screen in the camera room: the halls, two
+#   classrooms, both ends of the principal's corridor and his office. The red
 #   light each one throws is what it sees. Seen while someone is watching the screens, the camera
 #   guard radios the patrolling guard, who runs to the spot.
 # - The camera room is A-106, at the end of block A's west hall, ground floor (made over at
 #   runtime; the map is untouched). A second guard sits at the screens with his back to the door.
-#   Behind him is his table of empty beer cans and late-night snacks, low enough to hide under.
+#   Behind him, his tea table of empty beer cans and late-night snacks between two sofas, and the
+#   steel lockers to hide in.
 # - Two ways to blind them:
 #   1. the main switch in the equipment store (room 990): the power is back after 15 game minutes;
 #   2. the server rack beside his desk, hacked (hold E) or smashed with the axe: for good. He sits
@@ -17,8 +19,13 @@ const Item := preload("res://scripts/cement/cement_item.gd")
 const HidingSpot := preload("res://scripts/hiding_spot.gd")
 const Guard := preload("res://scripts/security_guard.gd")
 const CementGuardScript := preload("res://scripts/cement/cement_guard.gd")
+const SecurityRoom := preload("res://scripts/cement/security_room.gd")
 # A player's noise this loud (running, landing, a vault) gets him out of his chair to look.
 const LOUD := 10.0
+# His side of the school: the west wing on the ground floor, the library with the alarm clock in it.
+const WING := Rect2(-38.0, 8.0, 16.0, 48.0)
+# Cameras hang this far above their floor.
+const CAM_HEIGHT := 2.75
 const F1 := 0.05
 const WATCHER := "Bảo vệ trực camera"
 const CURSE := "Chết tiệt cái hệ thống ngu ngốc!"
@@ -27,13 +34,17 @@ const ROOM := Rect2(-38, 32, 13, 24)
 const ROOM_NUMBER := 106
 const ROOM_TITLE := "PHÒNG BẢO VỆ"
 # His seat at the teacher's desk, facing the screens on the north wall.
-const SEAT := Vector3(-31.5, F1, 34.45)
-const SCREENS := Vector3(-31.5, 1.3, 32.2)
+const SEAT := Vector3(-30.6, F1, 48.85)
+const SCREENS := Vector3(-30.6, 1.3, 47.15)
 # The sitting clip keeps the hips at standing height (the clips lose their root motion); lowered
 # this much the seat of his trousers is on the chair and his feet on the floor.
 const SIT_DROP := 0.4
-const RACK := Vector3(-29.75, F1, 32.55)
-const SNACK_TABLE := Vector3(-33.4, F1, 40.0)
+const RACK := Vector3(-32.3, F1, 47.5)
+const TEA_TABLE := Vector3(-31.3, F1, 52.75)
+const TEA_TOP := 0.45
+const SOFA_GAP := 1.45
+# Steel lockers on the south wall, each one big enough to stand in.
+const LOCKERS := [Vector3(-28.6, F1, 55.45), Vector3(-27.6, F1, 55.45), Vector3(-26.6, F1, 55.45)]
 const BREAKER := Vector3(-42.6, 1.45, -58.84)
 const CLOCK_DESK := Vector2(-29.0, 17.0)
 const POWER_MINUTES := 15.0
@@ -45,6 +56,7 @@ const SEEN_SECONDS := 0.5
 const ALERT_GAP := 12.0
 # How long he stands looking round where the noise was before he goes back to his seat.
 const LOOK_SECONDS := 9.0
+const STAND_SECONDS := 2.0
 const CAN_NOISE := 22.0
 const CAMERAS := [
 	{"label": "CAM 01", "place": "hành lang tầng 1 khu A", "at": Vector3(-9.0, 2.75, 7.5), "yaw": PI / 2, "pitch": -0.3, "pan": 0.45, "period": 10.0, "reach": 16.0, "phase": 0.0},
@@ -53,12 +65,15 @@ const CAMERAS := [
 	{"label": "CAM 04", "place": "hành lang nối khu A và khu B", "at": Vector3(1.5, 2.75, -5.0), "yaw": 0.0, "pitch": -0.24, "pan": 0.3, "period": 9.0, "reach": 18.0, "phase": 0.15},
 	{"label": "CAM 05", "place": "hành lang tầng 1 khu B", "at": Vector3(-8.0, 2.75, -40.5), "yaw": PI / 2, "pitch": -0.3, "pan": 0.38, "period": 10.0, "reach": 16.0, "phase": 0.45},
 	{"label": "CAM 06", "place": "phòng hiệu trưởng", "at": Vector3(-10.4, 2.8, -38.62), "yaw": 2.44, "pitch": -0.24, "pan": 0.3, "period": 12.0, "reach": 18.0, "half": 24.0, "phase": 0.8},
+	{"label": "CAM 07", "place": "lớp A-103", "at": Vector3(7.85, 2.8, 5.55), "yaw": -0.4, "pitch": -0.3, "pan": 0.4, "period": 11.0, "reach": 17.0, "phase": 0.1},
+	{"label": "CAM 08", "place": "hành lang khu A phía đông", "at": Vector3(23.5, 2.75, 10.5), "yaw": PI, "pitch": -0.28, "pan": 0.35, "period": 8.0, "reach": 17.0, "phase": 0.7},
+	{"label": "CAM 09", "place": "hành lang khu B phía tây", "at": Vector3(-30.5, 2.75, -40.5), "yaw": -PI / 2, "pitch": -0.3, "pan": 0.38, "period": 10.0, "reach": 16.0, "phase": 0.25},
 ]
 # Empty cans lying about: his three on the snack table, and a few left in classrooms.
 const CANS := [
-	{"id": "table_1", "table": true, "at": Vector3(-33.15, 0, 39.55)},
-	{"id": "table_2", "table": true, "at": Vector3(-33.55, 0, 39.75)},
-	{"id": "table_3", "table": true, "at": Vector3(-33.3, 0, 40.55)},
+	{"id": "table_1", "table": true, "at": Vector3(-31.15, 0, 52.45)},
+	{"id": "table_2", "table": true, "at": Vector3(-31.42, 0, 52.6)},
+	{"id": "table_3", "table": true, "at": Vector3(-31.2, 0, 53.15)},
 	{"id": "a102", "at": Vector3(-14.1, 0, -10.4)},
 	{"id": "a102_2", "at": Vector3(-14.9, 0, -10.3)},
 	{"id": "library", "at": Vector3(-34.0, 0, 13.3)},
@@ -88,18 +103,17 @@ var screen_text: Array[Label3D] = []
 var screen_mats: Array[Material] = []
 var no_signal := StandardMaterial3D.new()
 var screen_glow: OmniLight3D
-var feed: SubViewport
-var feed_eye: Camera3D
+var feeds: Array[SubViewport] = []
+var feed_eyes: Array[Camera3D] = []
 var feed_clock := 0.0
 var feed_index := 0
-var feed_turn := 0.0
 var hacking := false
 var hack := 0.0
 var hack_noise := 0.0
 var hits := 0
 var alert_clock := 0.0
 var showing_bar := false
-var table: Node3D
+var lockers: Array[Node3D] = []
 
 func setup(chapter: Node, school: Node3D) -> void:
 	night = chapter
@@ -180,7 +194,8 @@ func _apply_power() -> void:
 	for i in range(screens.size()):
 		screens[i].visible = not power_off()
 		screen_text[i].visible = not power_off()
-		screen_text[i].text = "" if i == 1 and not dead else ("MẤT TÍN HIỆU" if dead else "CAM %02d" % (i + 1))
+		var cam_name: String = "%s · %s" % [cameras[i].label, cameras[i].place] if i == 1 else cameras[i].label
+		screen_text[i].text = "MẤT TÍN HIỆU" if dead else (cam_name if i < cameras.size() else "")
 		if screen_mats.size() > i:
 			screens[i].material_override = no_signal if dead else screen_mats[i]
 
@@ -295,15 +310,63 @@ func freeze() -> void:
 
 # Every noise of the night passes here (cement_night.hear). A can landing or the alarm clock
 # draws him out of his chair; anything else he only turns to.
+#
+# Near his room (the west wing, ground floor) he gets up and goes himself. Anything loud further
+# off he only knows of through a camera's microphone, and radios the patrol guard to it instead.
 func hear(at: Vector3, radius: float, source: String) -> void:
 	if not watcher.visible:
 		return
-	if source == "can" or source == "alarm":
+	var decoy := source == "can" or source == "alarm"
+	if (decoy or radius >= LOUD) and not near_room(at):
+		var cam := _camera_hearing(at, 40.0 if source == "alarm" else radius)
+		if cam != null:
+			_radio_noise(at, cam)
+		elif not decoy:
+			watcher.hear(at, radius, source)
+		return
+	if decoy:
 		distract(at, 40.0 if source == "alarm" else radius, source)
 	elif radius >= LOUD and watcher_state == Watcher.SEATED and _in_earshot(at, radius):
 		distract(at, radius, "player")
+	elif watcher_state == Watcher.AWAY and watcher.task.get("anim", "") == "listen":
+		# Still getting out of his chair: he is coming anyway, more noise does not hurry him.
+		return
 	else:
 		watcher.hear(at, radius, source)
+
+static func near_room(at: Vector3) -> bool:
+	return WING.has_point(Vector2(at.x, at.z)) and absf(at.y - SEAT.y) < 2.0
+
+# The nearest live camera close enough to pick the noise up, while he is at the screens.
+func _camera_hearing(at: Vector3, radius: float) -> Node3D:
+	if not watched() or not watcher.sensing:
+		return null
+	var best: Node3D = null
+	var best_distance := INF
+	for cam in cameras:
+		var floors := roundi(absf(at.y - (cam.global_position.y - CAM_HEIGHT)) / 3.9)
+		var distance: float = cam.global_position.distance_to(at)
+		if distance <= radius * pow(Guard.FLOOR_MUFFLE, floors) and distance < best_distance:
+			best = cam
+			best_distance = distance
+	return best
+
+# "There's a noise by CAM xx": the patrol guard walks over and has a look.
+func _radio_noise(at: Vector3, cam: Node3D) -> bool:
+	if alert_clock > 0.0:
+		return false
+	var g: Node3D = night.guard.guard
+	if night.guard.scripted or night.wall_alarm or not g.visible or not g.sensing:
+		return false
+	alert_clock = ALERT_GAP
+	var map := g.get_world_3d().navigation_map
+	var spot := NavigationServer3D.map_get_closest_point(map, at + Vector3.UP * 0.3)
+	world.soundscape.at("beep", SEAT + Vector3.UP, -8)
+	world.progression.subtitle(WATCHER, "(bộ đàm) Có tiếng động chỗ %s, bác qua xem giúp!" % cam.place, 2.8)
+	night.hud.show_tip("%s nghe thấy tiếng động · bảo vệ trực camera gọi bác tuần tra tới" % cam.label, 4.0)
+	g.tasks.clear()
+	g.run([Guard.face(spot), Guard.goto(spot, Guard.HUNT_WALK), Guard.wait(LOOK_SECONDS * 0.6, "look_around", true)])
+	return true
 
 func _in_earshot(at: Vector3, radius: float) -> bool:
 	var floors := roundi(absf(at.y - watcher.global_position.y) / 3.9)
@@ -316,6 +379,8 @@ func distract(at: Vector3, radius: float, source: String) -> bool:
 		var floors := roundi(absf(at.y - watcher.global_position.y) / 3.9)
 		if watcher.global_position.distance_to(at) > radius * pow(Guard.FLOOR_MUFFLE, floors):
 			return false
+	# Nothing behind the partitions: the navmesh still has the whole classroom.
+	at = SecurityRoom.keep_out_of_back(at)
 	var route: Array = watcher.route_to(at)
 	if route.is_empty() or Guard.path_length(route, watcher.global_position) > 70.0:
 		watcher.investigate(at)
@@ -329,8 +394,10 @@ func distract(at: Vector3, radius: float, source: String) -> bool:
 	watcher.torch.visible = true
 	watcher.model.position.y = 0.0
 	var alarm := source == "alarm"
+	# He gets up and listens, still turned to the screens, before he looks round and goes: the
+	# door is a few steps from his chair, and turning at once would catch anyone in the doorway.
 	var jobs: Array = [
-		Guard.face(at), Guard.wait(0.8, "listen"),
+		Guard.wait(STAND_SECONDS, "listen"), Guard.face(at),
 		Guard.act(func() -> void: world.progression.subtitle(WATCHER, "Cái gì kêu thế nhỉ?" if alarm else ("Ai chạy ngoài đó thế?!" if source == "player" else "Tiếng gì ngoài kia?"), 2.0)),
 		Guard.goto(at, Guard.HUNT_WALK),
 	]
@@ -556,8 +623,9 @@ func _can_mesh(tint: Color) -> Node3D:
 	can.add_child(lid)
 	return can
 
-# A-106 keeps its walls and desks; its sign, board and front become the guard's.
+# A-106's desks go and the guard's office goes in (security_room.gd); its sign becomes his.
 func _make_over_room() -> void:
+	SecurityRoom.new().setup(world)
 	var door: Node3D = world.get_node_or_null("Architecture/ClassroomDoor%d" % ROOM_NUMBER)
 	if door != null:
 		door.set("room_label", ROOM_TITLE)
@@ -572,20 +640,24 @@ func _make_over_room() -> void:
 	var chair := _model("res://assets/kenney_furniture/chairDesk.glb", SEAT + Vector3(0, 0, 0.12), 0.95, PI)
 	chair.name = "WatcherChair"
 	world.add_child(chair)
+	# An office chair in black, not the pink of the school's own.
+	var fabric := _mat(Color(0.08, 0.08, 0.09))
+	for part: MeshInstance3D in chair.find_children("*", "MeshInstance3D", true, false):
+		part.material_override = fabric
 
 func _build_screens() -> void:
 	var room := Node3D.new()
 	room.name = "CameraWall"
 	world.add_child(room)
 	var frame := _mat(Color(0.06, 0.06, 0.07), 0.0, 0.3)
-	var desk_top := _top(SEAT.x, 33.6).y
+	var desk_top := SecurityRoom.DESK_TOP + F1
 	# Three on the desk, a bank of six above on the wall.
 	var spots: Array = []
 	for i in range(3):
-		spots.append({"at": Vector3(SEAT.x + (i - 1) * 0.62, desk_top + 0.24, 33.35), "size": Vector2(0.56, 0.34), "turn": (1 - i) * 0.25})
+		spots.append({"at": Vector3(SEAT.x + (i - 1) * 0.62, desk_top + 0.24, 47.5), "size": Vector2(0.56, 0.34), "turn": (1 - i) * 0.25})
 	for row in range(2):
 		for col in range(3):
-			spots.append({"at": Vector3(SEAT.x + (col - 1) * 0.86, 1.62 + row * 0.56, 32.22), "size": Vector2(0.8, 0.5), "turn": 0.0})
+			spots.append({"at": Vector3(SEAT.x + (col - 1) * 0.86, 1.62 + row * 0.56, SecurityRoom.NORTH_Z + 0.17), "size": Vector2(0.8, 0.5), "turn": 0.0})
 	for spot in spots:
 		var holder := Node3D.new()
 		holder.position = spot.at
@@ -611,89 +683,90 @@ func _build_screens() -> void:
 		screen_text.append(caption)
 		if spots.find(spot) < 3:
 			_box(holder, Vector3(0.06, 0.2, 0.06), Vector3(0, -spot.size.y * 0.5 - 0.1, -0.03), frame)
-	_box(room, Vector3(0.5, 0.03, 0.18), Vector3(SEAT.x, desk_top + 0.015, 33.85), _mat(Color(0.1, 0.1, 0.11)))
+	_box(room, Vector3(0.5, 0.03, 0.18), Vector3(SEAT.x, desk_top + 0.015, 47.88), _mat(Color(0.1, 0.1, 0.11)))
+	_box(room, Vector3(0.06, 0.025, 0.1), Vector3(SEAT.x + 0.38, desk_top + 0.012, 47.9), _mat(Color(0.1, 0.1, 0.11)))
 	screen_glow = OmniLight3D.new()
 	screen_glow.light_color = Color(0.55, 0.72, 0.85)
 	screen_glow.light_energy = 0.7
 	screen_glow.omni_range = 4.5
-	screen_glow.position = Vector3(SEAT.x, 1.5, 33.2)
+	screen_glow.position = Vector3(SEAT.x, 1.5, 47.9)
 	room.add_child(screen_glow)
 	no_signal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	no_signal.albedo_color = Color(0.08, 0.16, 0.5)
-	# The middle screen on the desk shows the cameras in turn; the rest a grey grain.
+	# Screen i shows camera i, live: a small render of what that camera sees, refreshed a few times
+	# a second (one screen per tick, in turn), like a CCTV wall. The middle desk screen is the big one.
 	if DisplayServer.get_name() == "headless":
 		for screen in screens: screen_mats.append(screen.material_override)
 		return
-	feed = SubViewport.new()
-	feed.size = Vector2i(384, 216)
-	feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	room.add_child(feed)
-	feed_eye = Camera3D.new()
-	feed_eye.fov = 60
-	feed_eye.far = 40
-	feed.add_child(feed_eye)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_texture = feed.get_texture()
-	mat.albedo_color = Color(0.85, 1.0, 0.9)
-	screens[1].material_override = mat
-	for i in range(3, screens.size()):
-		var grain := NoiseTexture2D.new()
-		grain.width = 128
-		grain.height = 80
-		var noise := FastNoiseLite.new()
-		noise.frequency = 0.5
-		noise.seed = i
-		grain.noise = noise
-		var still := StandardMaterial3D.new()
-		still.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		still.albedo_texture = grain
-		still.albedo_color = Color(0.35, 0.42, 0.4)
-		screens[i].material_override = still
+	for i in range(screens.size()):
+		var feed := SubViewport.new()
+		feed.size = Vector2i(384, 216) if i == 1 else Vector2i(256, 144)
+		feed.render_target_update_mode = SubViewport.UPDATE_ONCE
+		room.add_child(feed)
+		var eye := Camera3D.new()
+		eye.fov = 62
+		eye.far = 40
+		feed.add_child(eye)
+		feeds.append(feed)
+		feed_eyes.append(eye)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_texture = feed.get_texture()
+		mat.albedo_color = Color(1.15, 1.35, 1.2)
+		screens[i].material_override = mat
 	for screen in screens: screen_mats.append(screen.material_override)
 
 func _tick_feed(delta: float) -> void:
-	if feed == null:
+	if feeds.is_empty() or night.state.server or not live():
 		return
-	feed_turn += delta
-	if feed_turn > 4.0:
-		feed_turn = 0.0
-		feed_index = (feed_index + 1) % cameras.size()
-	if night.state.server:
-		return
-	for i in range(3, screens.size()):
-		var mat: StandardMaterial3D = screens[i].material_override
-		mat.uv1_offset = Vector3(randf(), randf(), 0)
-	screen_text[1].text = "%s · %s" % [cameras[feed_index].label, cameras[feed_index].place] if live() else screen_text[1].text
 	feed_clock -= delta
-	var near: bool = world.player.global_position.distance_to(SEAT) < 16.0
-	if feed_clock > 0.0 or not near or not live():
+	if feed_clock > 0.0 or world.player.global_position.distance_to(SEAT) > 16.0:
 		return
-	feed_clock = 0.2
+	feed_clock = 0.05
+	feed_index = (feed_index + 1) % mini(feeds.size(), cameras.size())
 	var cam: Node3D = cameras[feed_index]
-	feed_eye.global_transform = Transform3D(cam.head.global_basis, cam.lens())
-	feed.render_target_update_mode = SubViewport.UPDATE_ONCE
+	feed_eyes[feed_index].global_transform = Transform3D(cam.head.global_basis, cam.lens())
+	feeds[feed_index].render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _build_rack() -> void:
 	rack = Node3D.new()
 	rack.name = "ServerRack"
 	rack.position = RACK
 	world.add_child(rack)
+	# A 42U cabinet: steel frame and sides, a tinted glass door, the servers lit behind it.
 	var black := _mat(Color(0.07, 0.07, 0.08), 0.0, 0.4)
-	_box(rack, Vector3(0.62, 1.9, 0.7), Vector3(0, 0.95, 0), black, true)
-	var face := _mat(Color(0.16, 0.17, 0.19), 0.0, 0.5)
+	_box(rack, Vector3(0.62, 1.9, 0.6), Vector3(0, 0.95, -0.06), black)
+	_box(rack, Vector3(0.62, 1.9, 0.7), Vector3(0, 0.95, 0.0), black, true).visible = false
+	for x in [-0.29, 0.29]:
+		_box(rack, Vector3(0.04, 1.9, 0.05), Vector3(x, 0.95, 0.335), black)
+	_box(rack, Vector3(0.62, 0.06, 0.05), Vector3(0, 1.87, 0.335), black)
+	_box(rack, Vector3(0.62, 0.1, 0.05), Vector3(0, 0.05, 0.335), black)
+	for i in range(6):
+		_box(rack, Vector3(0.4, 0.008, 0.02), Vector3(0, 1.91, -0.25 + i * 0.1), _mat(Color(0.2, 0.21, 0.22)))
+	var face := _mat(Color(0.3, 0.31, 0.33), 0.0, 0.5)
+	var bezel := _mat(Color(0.42, 0.44, 0.46), 0.0, 0.6)
 	for i in range(7):
-		_box(rack, Vector3(0.54, 0.16, 0.02), Vector3(0, 0.35 + i * 0.22, 0.355), face)
+		var y := 0.3 + i * 0.22
+		_box(rack, Vector3(0.52, 0.17, 0.02), Vector3(0, y, 0.255), face)
+		for k in range(5):
+			_box(rack, Vector3(0.06, 0.13, 0.005), Vector3(-0.2 + k * 0.07, y, 0.267), bezel)
 		for j in range(3):
 			var color: Color = [Color(0.3, 1.0, 0.4), Color(1.0, 0.7, 0.2), Color(0.3, 0.7, 1.0)][(i + j) % 3]
-			var led := _box(rack, Vector3(0.018, 0.018, 0.01), Vector3(0.16 + j * 0.04, 0.35 + i * 0.22, 0.368), _mat(color, 5.0))
+			var led := _box(rack, Vector3(0.018, 0.018, 0.01), Vector3(0.16 + j * 0.04, y, 0.27), _mat(color, 5.0))
 			rack_lights.append(led)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.5, 0.6, 0.65, 0.12)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.metallic = 0.3
+	glass.roughness = 0.08
+	_box(rack, Vector3(0.54, 1.72, 0.01), Vector3(0, 0.96, 0.345), glass)
+	_box(rack, Vector3(0.025, 0.3, 0.03), Vector3(0.24, 1.0, 0.37), _mat(Color(0.6, 0.62, 0.64), 0.0, 0.85))
 	var sign := Label3D.new()
 	sign.text = "MÁY CHỦ CAMERA"
 	sign.font_size = 22
 	sign.pixel_size = 0.0022
 	sign.modulate = Color(0.85, 0.85, 0.8)
-	sign.position = Vector3(0, 1.82, 0.37)
+	sign.position = Vector3(0, 1.87, 0.362)
 	rack.add_child(sign)
 	rack_item = Item.new()
 	rack_item.name = "ServerUse"
@@ -703,18 +776,42 @@ func _build_rack() -> void:
 	rack_item.on_use = _start_hack
 	world.add_child(rack_item)
 
-# His table behind him: low enough to hide under, the cans and his supper on top.
+# Behind him, a low black tea table between two sofas (| H |), his cans and supper on it; the
+# steel lockers by the wall to hide in.
 func _build_snacks() -> void:
-	table = HidingSpot.new()
-	table.name = "SnackTable"
-	table.kind = HidingSpot.Kind.TABLE
-	table.world = world
-	table.position = SNACK_TABLE
-	table.rotation.y = PI / 2
-	world.add_child(table)
-	var sign: Label3D = table.get_node_or_null("Cover/HideSign")
-	if sign != null: sign.text = "GẦM BÀN / E"
-	var top := SNACK_TABLE.y + 1.15
+	var black := _mat(Color(0.05, 0.05, 0.055), 0.0, 0.2)
+	var t := TEA_TABLE
+	_box(world, Vector3(0.62, 0.04, 1.05), t + Vector3(0, TEA_TOP - 0.02, 0), black, true)
+	_box(world, Vector3(0.52, 0.02, 0.95), t + Vector3(0, 0.12, 0), black)
+	for dx in [-0.27, 0.27]:
+		for dz in [-0.48, 0.48]:
+			_box(world, Vector3(0.04, TEA_TOP - 0.04, 0.04), t + Vector3(dx, (TEA_TOP - 0.04) * 0.5, dz), black)
+	for side in [-1, 1]:
+		var sofa := _model("res://assets/polyhaven_town/models/Sofa_01/Sofa_01.gltf", t + Vector3(side * SOFA_GAP, 0, 0), 0.8, -side * PI / 2)
+		sofa.name = "Sofa"
+		world.add_child(sofa)
+		for mesh: MeshInstance3D in sofa.find_children("*", "MeshInstance3D", true, false):
+			for surface in range(mesh.mesh.get_surface_count()):
+				var source := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+				if source == null: continue
+				var leather := source.duplicate() as StandardMaterial3D
+				leather.albedo_color = Color(0.78, 0.55, 0.4)
+				mesh.set_surface_override_material(surface, leather)
+		var body := _box(world, Vector3(0.85, 0.8, 1.9), t + Vector3(side * SOFA_GAP, 0.4, 0), black, true)
+		body.visible = false
+	for i in range(LOCKERS.size()):
+		var locker: Node3D = HidingSpot.new()
+		locker.name = "SteelLocker%d" % (i + 1)
+		locker.kind = HidingSpot.Kind.LOCKER
+		locker.world = world
+		locker.position = LOCKERS[i]
+		locker.rotation.y = PI
+		world.add_child(locker)
+		# Like every other hiding place, no sign: E shows when you are at it.
+		var sign: Label3D = locker.get_node_or_null("Cover/HideSign")
+		if sign != null: sign.hide()
+		lockers.append(locker)
+	var top := t.y + TEA_TOP
 	var cup := MeshInstance3D.new()
 	var tube := CylinderMesh.new()
 	tube.top_radius = 0.055
@@ -722,17 +819,17 @@ func _build_snacks() -> void:
 	tube.height = 0.1
 	cup.mesh = tube
 	cup.material_override = _mat(Color(0.92, 0.9, 0.84))
-	cup.position = Vector3(SNACK_TABLE.x + 0.1, top + 0.05, SNACK_TABLE.z + 0.6)
+	cup.position = t + Vector3(-0.1, TEA_TOP + 0.05, 0.2)
 	world.add_child(cup)
 	var band := _box(world, Vector3(0.115, 0.025, 0.115), Vector3(cup.position.x, top + 0.07, cup.position.z), _mat(Color(0.75, 0.16, 0.12)))
 	band.name = "NoodleCupBand"
-	var bag := _box(world, Vector3(0.22, 0.05, 0.15), Vector3(SNACK_TABLE.x - 0.25, top + 0.025, SNACK_TABLE.z - 0.75), _mat(Color(0.9, 0.55, 0.15)))
+	var bag := _box(world, Vector3(0.22, 0.05, 0.15), t + Vector3(0.05, TEA_TOP + 0.025, -0.02), _mat(Color(0.9, 0.55, 0.15)))
 	bag.rotation.y = 0.4
 	bag.name = "SnackBag"
-	var chopsticks := _model("res://assets/kitchen/chopsticks.glb", Vector3(SNACK_TABLE.x + 0.25, top, SNACK_TABLE.z + 0.55), 0.02, 0.3)
+	var chopsticks := _model("res://assets/kitchen/chopsticks.glb", t + Vector3(-0.1, TEA_TOP + 0.1, 0.2), 0.02, 1.4)
 	world.add_child(chopsticks)
 	# Two already crushed on their side.
-	for spec in [[Vector3(SNACK_TABLE.x - 0.2, top + 0.033, SNACK_TABLE.z + 0.2), 0.7], [Vector3(SNACK_TABLE.x + 0.3, top + 0.033, SNACK_TABLE.z - 0.25), 2.1]]:
+	for spec in [[t + Vector3(-0.14, TEA_TOP + 0.033, -0.4), 0.7], [t + Vector3(0.17, TEA_TOP + 0.033, 0.2), 2.1]]:
 		var crushed := _can_mesh(Color(0.12, 0.38, 0.2))
 		crushed.position = spec[0] - Vector3(0, 0.033, 0)
 		crushed.rotation = Vector3(PI / 2, spec[1], 0)
@@ -741,7 +838,7 @@ func _build_snacks() -> void:
 
 func _build_can(info: Dictionary) -> void:
 	var at: Vector3 = info.at
-	var base := Vector3(at.x, SNACK_TABLE.y + 1.15, at.z) if info.get("table", false) else _top(at.x, at.z)
+	var base := Vector3(at.x, TEA_TABLE.y + TEA_TOP, at.z) if info.get("table", false) else _top(at.x, at.z)
 	var item: Node3D = Item.new()
 	item.name = "Can_" + info.id
 	item.size = Vector3(0.3, 0.3, 0.3)

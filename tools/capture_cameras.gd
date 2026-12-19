@@ -36,6 +36,8 @@ func run() -> void:
 	night.guard.stop()
 	night.tip_index = 99
 	var cams: Node = night.cameras
+	# Photos from a step behind him: he must not catch the camera.
+	cams.watcher.sensing = false
 	# The old photo is rendered first with the cameras hidden (cement_night._print_photo).
 	for i in range(600):
 		if night.then_image != null: break
@@ -47,14 +49,43 @@ func run() -> void:
 		look(player, Vector3(1.0, 0.05, 7.6), Vector3(-14.0, 0.6, 7.5))
 		await shot("docs/cement-cam-hall.png")
 	if all or only.has("room"):
-		look(player, Vector3(-26.2, 0.05, 51.0), Vector3(-31.5, 1.0, 34.0))
+		look(player, Vector3(-26.6, 0.05, 54.9), Vector3(-31.5, 1.0, 47.6))
 		await shot("docs/cement-cam-room.png")
+	if all or only.has("door"):
+		look(player, Vector3(-23.9, 0.05, 49.0), Vector3(-31.0, 1.0, 50.6))
+		await shot("docs/cement-cam-door.png")
+	if all or only.has("corner"):
+		look(player, Vector3(-28.2, 0.05, 52.8), Vector3(-33.3, 0.8, 50.3))
+		await shot("docs/cement-cam-corner.png")
+	if all or only.has("kitchen"):
+		look(player, Vector3(-31.4, 0.05, 50.2), Vector3(-26.3, 0.9, 54.6))
+		await shot("docs/cement-cam-kitchen.png")
+	if all or only.has("lockers"):
+		look(player, Vector3(-27.6, 0.05, 51.6), Vector3(-27.6, 1.0, 55.4))
+		await shot("docs/cement-cam-lockers.png")
+	if all or only.has("rack"):
+		look(player, Vector3(-30.9, 0.05, 50.3), CameraSystem.RACK + Vector3(0.2, 1.0, 0))
+		await shot("docs/cement-cam-rack.png")
 	if all or only.has("guard"):
-		look(player, Vector3(-28.6, 0.05, 36.3), CameraSystem.SEAT + Vector3(-0.3, 1.0, -0.6))
+		look(player, Vector3(-28.3, 0.05, 50.7), CameraSystem.SEAT + Vector3(-0.3, 1.0, -0.6))
 		await shot("docs/cement-cam-guard.png")
 	if all or only.has("snacks"):
-		look(player, Vector3(-30.6, 0.05, 41.6), CameraSystem.SNACK_TABLE + Vector3(0, 1.1, 0))
+		look(player, Vector3(-31.3, 0.05, 50.3), CameraSystem.TEA_TABLE + Vector3(0, 0.3, 0.6))
 		await shot("docs/cement-cam-snacks.png")
+	if all or only.has("new"):
+		for spec in [["a103", Vector3(14.0, 0.05, -6.0), Vector3(7.85, 2.6, 5.55)], ["east", Vector3(23.5, 0.05, 22.0), Vector3(23.5, 2.6, 10.5)], ["bwest", Vector3(-22.0, 0.05, -40.5), Vector3(-30.5, 2.6, -40.5)]]:
+			look(player, spec[1], spec[2])
+			await shot("docs/cement-cam-%s.png" % spec[0])
+	if all or only.has("radio"):
+		night.state.cams_seen = true
+		night.guard.start(night.minute(), Vector3(14.0, 0.05, -20.0))
+		cams.watcher.sensing = true
+		cams.alert_clock = 0.0
+		look(player, Vector3(-20.0, 0.05, 7.5), Vector3(-9.0, 1.2, 7.5))
+		school.emit_noise(Vector3(-12.0, 0.05, 7.5), 22.0, "can")
+		await shot("docs/cement-cam-radio.png")
+		cams.watcher.sensing = false
+		night.guard.stop()
 	if all or only.has("breaker"):
 		look(player, Vector3(-42.6, 0.05, -56.4), CameraSystem.BREAKER)
 		await shot("docs/cement-cam-breaker.png")
@@ -75,6 +106,6 @@ func run() -> void:
 	if all or only.has("dead"):
 		night.state.server = true
 		cams._apply_power()
-		look(player, Vector3(-29.4, 0.05, 36.0), CameraSystem.SCREENS + Vector3(0.6, 0.2, 0))
+		look(player, Vector3(-29.0, 0.05, 50.4), CameraSystem.SCREENS + Vector3(0.6, 0.2, 0))
 		await shot("docs/cement-cam-dead.png")
 	quit()

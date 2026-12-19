@@ -63,7 +63,8 @@ func run() -> void:
 	# the lit torch is laid on the floor lighting the cement, picked up on stepping away, and lit
 	# again in hand when its slot is chosen there.
 	check(player.inventory[night.AXE_SLOT] == "axe" and player.inventory.has("camera"), "The axe is in slot 2, the camera moved along: %s" % [player.inventory])
-	player.select_slot(0)
+	var torch_slot: int = player.inventory.find("torch")
+	player.select_slot(torch_slot)
 	player.flashlight.visible = true
 	await frames(2)
 	player.press_slot(night.AXE_SLOT)
@@ -76,9 +77,9 @@ func run() -> void:
 	player.global_position = Vector3(-34.0, 0.05, -40.6)
 	await frames(3)
 	check(wall.floor_torch != null, "Back at the wall: the torch down again")
-	player.press_slot(0)
+	player.press_slot(torch_slot)
 	await frames(3)
-	check(not wall.held_axe.visible and player.flashlight.visible and wall.floor_torch == null, "Key 1: torch back in hand, lit; axe away")
+	check(not wall.held_axe.visible and player.flashlight.visible and wall.floor_torch == null, "Key %d: torch back in hand, lit; axe away" % (torch_slot + 1))
 	wall.use_at_wall()
 	await frames(3)
 	check(wall.holding() and wall.floor_torch != null, "E at the wall takes the axe up")
