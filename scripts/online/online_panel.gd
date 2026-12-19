@@ -27,6 +27,7 @@ var _busy := false
 var _wired := false
 var _leaving := false
 var _entering_match := false
+var _pending_action := ""
 
 # lobby / Godot game server
 var net: Node
@@ -280,7 +281,7 @@ func _on_cloud_ready(profile: Dictionary) -> void:
 		shop_items = await cloud.load_shop()
 		_render_shop()
 	else:
-		await _ensure_lobby()
+		await _ensure_lobby(false)
 
 func _on_cloud_error(message: String) -> void:
 	_set_status(message, BAD)
@@ -399,7 +400,7 @@ func _on_order_updated(order: Dictionary) -> void:
 
 # ---------------------------------------------------------------- lobby: connection
 
-func _ensure_lobby() -> void:
+func _ensure_lobby(wake := false) -> void:
 	if net != null and net.is_connected_to_server() and not hello.is_empty():
 		_render_lobby_home()
 		return
@@ -414,7 +415,13 @@ func _ensure_lobby() -> void:
 		if int(st.get("port", 0)) > 0:
 			port = int(st.port)
 		if str(st.get("state", "")) in ["stopped", "stopping", "booting"]:
-			_set_status("Máy chủ sảnh đang tắt — đang bật lên (khoảng 1 phút)…", FADED)
+			if not wake:
+				# Server is off (auto-stopped after 5 minutes idle). Show the lobby home without
+				# waking it: the first player who creates or joins a room calls the wake Lambda.
+				_set_status("Máy chủ sảnh đang tắt (tự tắt sau 5 phút không có người chơi). Bấm TẠO PHÒNG MỚI / TÌM PHÒNG / VÀO BẰNG MÃ để gọi Lambda bật máy chủ.", FADED)
+				_render_lobby_home()
+				return
+			_set_status("Máy chủ sảnh đang tắt — Lambda đang bật máy chủ (khoảng 1 phút)…", FADED)
 			await cloud.wake_server()
 			if not await _wait_server_running(120.0):
 				_set_status("Máy chủ sảnh chưa lên. Thử lại sau ít phút.", BAD)
@@ -491,6 +498,10 @@ func _on_hello(data: Dictionary) -> void:
 	if not room.is_empty():
 		return
 	_render_lobby_home()
+	if _pending_action != "":
+		var action := _pending_action
+		_pending_action = ""
+		_run_lobby_action(action)
 
 func _on_hello_failed(message: String) -> void:
 	_set_status(message, BAD)
@@ -565,8 +576,31 @@ func _on_rename(new_name: String) -> void:
 	else:
 		_set_status(str(res.get("message", "Không đổi được tên.")), BAD)
 
+func _lobby_ready() -> bool:
+	return net != null and net.is_connected_to_server() and not hello.is_empty() and net_rpc != null
+
+func _run_lobby_action(action: String) -> void:
+	if net_rpc == null or hello.is_empty():
+		return
+	if action == "create":
+		_set_status("Đang tạo phòng…", FADED)
+		net_rpc.request_create(4)
+	elif action == "list":
+		_set_status("Đang tìm phòng mở…", FADED)
+		net_rpc.request_list()
+	elif action.begins_with("join:"):
+		var code := action.substr(5)
+		_set_status("Đang vào phòng %s…" % code, FADED)
+		net_rpc.request_join(code)
+
+# The first room action wakes the stopped EC2 server through the Lambda (POST /api/server/wake),
+# reconnects, then runs the action that was waiting for the connection.
 func _on_create_room() -> void:
-	if _busy or net_rpc == null:
+	if _busy:
+		return
+	if not _lobby_ready():
+		_pending_action = "create"
+		_ensure_lobby(true)
 		return
 	_busy = true
 	_set_status("Đang tạo phòng…", FADED)
@@ -575,7 +609,9 @@ func _on_create_room() -> void:
 	_busy = false
 
 func _on_list_rooms() -> void:
-	if net_rpc == null:
+	if not _lobby_ready():
+		_pending_action = "list"
+		_ensure_lobby(true)
 		return
 	_set_status("Đang tìm phòng mở…", FADED)
 	net_rpc.request_list()
@@ -604,7 +640,9 @@ func _request_join(code: String) -> void:
 	if code.length() != 4:
 		_set_status("Mã phòng gồm 4 ký tự.", BAD)
 		return
-	if net_rpc == null:
+	if not _lobby_ready():
+		_pending_action = "join:" + code
+		_ensure_lobby(true)
 		return
 	_set_status("Đang vào phòng %s…" % code, FADED)
 	net_rpc.request_join(code)
