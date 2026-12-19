@@ -35,8 +35,12 @@ class Member:
 	var last_key := 0
 	var escapes := 0
 	var layer := 1
+	var peer := 0
 
 var world: Node3D
+var online := ""            # "" single-player, "server" (game server), "client" (view + input)
+var net_hook: Node = null   # OnlinePlay on a client
+signal net_event(ev: Dictionary)
 var members: Array[Member] = []
 var jails: Array[Node3D] = []
 var rescue := {}
@@ -51,9 +55,7 @@ var player_rescuing: Node3D
 func setup(school: Node3D) -> void:
 	world = school
 	name = "HuntTeam"
-	for door in world.get_tree().get_nodes_in_group("classroom_doors"):
-		if int(door.get_meta("room_number", 0)) in JAIL_ROOMS:
-			jails.append(door)
+	_collect_jails()
 	var me := Member.new()
 	me.title = "Bạn"
 	me.body = world.player
@@ -74,12 +76,106 @@ func setup(school: Node3D) -> void:
 		friend.title = FRIENDS[i][0]
 		friend.body = bot
 		members.append(friend)
+	_build_panel()
+
+func _collect_jails() -> void:
+	for door in world.get_tree().get_nodes_in_group("classroom_doors"):
+		if int(door.get_meta("room_number", 0)) in JAIL_ROOMS:
+			jails.append(door)
+
+func _build_panel() -> void:
 	var ui: Control = world.get_node("HUD").get_child(0)
 	panel = preload("res://scripts/hunt_team_panel.gd").new()
 	panel.team = self
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(panel)
+
+const ONLINE_SPAWN := Vector3(12, 0.05, 75.2)
+
+func _online_spawn(index: int, offset: float) -> Vector3:
+	var map: RID = world.get_world_3d().navigation_map
+	var base: Vector3 = ONLINE_SPAWN + Vector3(1.6 + index * 1.3, 0, -1.5 - (index % 2) * 0.8) + Vector3(offset, 0, 0)
+	return NavigationServer3D.map_get_closest_point(map, base) + Vector3.UP * 0.05
+
+# Dedicated game server: real players are puppets the guard's own rules can catch.
+func setup_online_server(school: Node3D, players: Array) -> void:
+	world = school
+	name = "HuntTeam"
+	online = "server"
+	_collect_jails()
+	var puppet_script := preload("res://scripts/net/net_puppet.gd")
+	for i in range(players.size()):
+		var info: Dictionary = players[i]
+		var body: CharacterBody3D = puppet_script.new()
+		body.world = world
+		body.title = str(info.get("name", "Học sinh"))
+		body.peer_id = int(info.get("peer", 0))
+		body.look = preload("res://scripts/online/skins.gd").look(str(info.get("skin", "skin-mac-dinh")))
+		body.name = "NetPlayer%d" % body.peer_id
+		world.add_child(body)
+		body.global_position = _online_spawn(i, 0.0)
+		var entry := Member.new()
+		entry.peer = body.peer_id
+		entry.title = body.title
+		entry.body = body
+		members.append(entry)
+	_build_panel()
+
+# Game client: own player + an avatar per teammate; statuses come from server snapshots.
+func setup_online_client(school: Node3D, info: Array, my_peer: int) -> void:
+	world = school
+	name = "HuntTeam"
+	online = "client"
+	_collect_jails()
+	var slot := 0
+	for raw in info:
+		var item: Dictionary = raw
+		var peer := int(item.get("peer", 0))
+		if peer == my_peer:
+			var entry := Member.new()
+			entry.peer = peer
+			entry.title = "Bạn"
+			entry.body = world.player
+			members.append(entry)
+		else:
+			add_remote_member(peer, str(item.get("name", "Học sinh")), str(item.get("skin", "skin-mac-dinh")), slot)
+		slot += 1
+	_build_panel()
+	set_physics_process(false)
+
+func add_remote_member(peer: int, title: String, skin: String, slot := -1) -> Node3D:
+	if slot < 0:
+		slot = members.size()
+	var avatar: CharacterBody3D = preload("res://scripts/net/net_avatar.gd").new()
+	avatar.look = preload("res://scripts/online/skins.gd").look(skin)
+	avatar.title = title
+	avatar.name = "Remote%d" % peer
+	world.add_child(avatar)
+	avatar.global_position = _online_spawn(slot, 0.0)
+	if not members.any(func(entry): return entry.peer == peer):
+		var entry := Member.new()
+		entry.peer = peer
+		entry.title = title
+		entry.body = avatar
+		members.append(entry)
+	return avatar
+
+func jail_with_room(room_number: int) -> Node3D:
+	for door in jails:
+		if int(door.get_meta("room_number", 0)) == room_number:
+			return door
+	return null
+
+func disconnect_member(body: Node) -> void:
+	var entry := member(body)
+	if entry == null or entry.status == Status.OUT:
+		return
+	_eliminate(entry)
+
+func _emit_net(ev: Dictionary) -> void:
+	if online == "server":
+		net_event.emit(ev)
 
 func member(body: Node) -> Member:
 	for entry in members:
@@ -126,6 +222,7 @@ func _broke_free(entry: Member) -> bool:
 	entry.escapes += 1
 	world.hunt.hunter.break_free()
 	world.notify("Bạn vùng thoát khỏi tay bác bảo vệ · Chạy!" if entry.body == world.player else "%s vùng thoát được!" % entry.title)
+	_emit_net({"k": "broke_free", "peer": entry.peer, "name": entry.title})
 	return true
 
 # How much harder this student's struggle is after escaping him already.
@@ -173,6 +270,7 @@ func seize(body: Node) -> void:
 		world.notify("Bác bảo vệ tóm được bạn · Chờ đồng đội cứu")
 	else:
 		world.notify("%s bị bác bảo vệ tóm!" % entry.title)
+	_emit_net({"k": "seized", "peer": entry.peer, "name": entry.title})
 	_check_wipe()
 
 func imprison(body: Node, door: Node3D) -> void:
@@ -198,6 +296,7 @@ func imprison(body: Node, door: Node3D) -> void:
 		body.collision_layer = 0
 	var room: String = door.room_label.replace("\n", " ")
 	world.notify(("Bạn bị nhốt trong %s · Còn %d giây" % [room, int(entry.life)]) if body == world.player else ("%s bị nhốt trong %s · Đi cứu!" % [entry.title, room]))
+	_emit_net({"k": "imprisoned", "peer": entry.peer, "name": entry.title, "room": int(door.get_meta("room_number", 0))})
 	_update_beacon(door)
 	_check_wipe()
 
@@ -223,6 +322,7 @@ func rescue_fraction(door: Node3D) -> float:
 func _free_jail(door: Node3D, rescuer: Node) -> void:
 	rescue[door] = 0.0
 	var names := []
+	var freed_peers := []
 	for entry in prisoners(door):
 		entry.status = Status.FREE
 		entry.jail = null
@@ -232,6 +332,9 @@ func _free_jail(door: Node3D, rescuer: Node) -> void:
 		if entry.body == world.player:
 			entry.body.collision_layer = entry.layer
 		names.append("bạn" if entry.body == world.player else entry.title)
+		freed_peers.append({"peer": entry.peer, "name": entry.title})
+	for item in freed_peers:
+		_emit_net({"k": "freed", "peer": item.peer, "name": item.name, "room": int(door.get_meta("room_number", 0))})
 	door.snap(true)
 	_update_beacon(door)
 	var who: String = "Bạn" if rescuer == world.player else member(rescuer).title
@@ -255,6 +358,7 @@ func _eliminate(entry: Member) -> void:
 		_spectate_next()
 	else:
 		world.notify("%s đã bị loại" % entry.title)
+	_emit_net({"k": "eliminated", "peer": entry.peer, "name": entry.title})
 	_check_wipe()
 
 func _check_wipe() -> void:
@@ -285,13 +389,15 @@ func _update_beacon(door: Node3D) -> void:
 		beacons[door] = beacon
 
 func _physics_process(delta: float) -> void:
+	if online == "client":
+		return
 	if world == null or lost or world.survival.finished:
 		return
 	if not world.simulation_active() and not _player_captive():
 		return
 	for entry in members:
 		if entry.status == Status.CARRIED:
-			if entry.body != world.player:
+			if entry.body != world.player and entry.peer == 0:
 				entry.struggle += (BOT_STRUGGLE + STRUGGLE_DECAY) / grip(entry) * delta
 			if not _broke_free(entry):
 				entry.struggle = maxf(0.0, entry.struggle - STRUGGLE_DECAY * delta)
@@ -309,12 +415,36 @@ func _physics_process(delta: float) -> void:
 		var beacon: Label3D = beacons.get(door)
 		if beacon != null:
 			# Locked in that room yourself, its marker would only hang in front of your face.
-			beacon.visible = member(world.player).jail != door
+			var me := member(world.player)
+			beacon.visible = me == null or me.jail != door
 			var titles := prisoners(door).map(func(entry): return "BẠN" if entry.body == world.player else entry.title)
-			beacon.text = "⚠ %s · %d m" % [" · ".join(titles), int(world.player.global_position.distance_to(door.global_position))]
-	_keep_in_room()
-	_tick_player_rescue(delta)
-	_tick_spectate()
+			var near_pos: Vector3 = world.player.global_position if me != null else guard.global_position
+			beacon.text = "⚠ %s · %d m" % [" · ".join(titles), int(near_pos.distance_to(door.global_position))]
+	if online == "server":
+		# A real rescuer: a client near a locked room holding E sends rescue_hold in its state.
+		var holding := {}
+		for entry in members:
+			if entry.status == Status.JAILED:
+				# Keep a jailed client's puppet inside its room even if the client drifts.
+				var door: Node3D = entry.jail
+				var local: Vector3 = door.to_local(entry.body.global_position)
+				var swing := _swing(door)
+				if local.z * swing < 0.45 and absf(local.x) < 1.6:
+					local.z = swing * 0.45
+					entry.body.global_position = door.to_global(local)
+			elif entry.status == Status.FREE and bool(entry.body.get("rescue_hold")):
+				var door := rescue_door_near(entry.body.global_position)
+				if door != null:
+					holding[door] = true
+					if work_rescue(door, entry.body, delta):
+						world.emit_noise(entry.body.global_position, 6.0, "lock")
+		for door in jails:
+			if not holding.has(door):
+				rescue[door] = maxf(0.0, float(rescue.get(door, 0.0)) - delta)
+	if online == "":
+		_keep_in_room()
+		_tick_player_rescue(delta)
+		_tick_spectate()
 
 # Locked in, the player walks about the room but never out through its doorway, even while
 # the door still stands open behind the guard.
@@ -366,6 +496,8 @@ func rescue_door_near(feet: Vector3) -> Node3D:
 # Hold E outside a locked room to let everyone in it out.
 func _tick_player_rescue(delta: float) -> void:
 	player_rescuing = null
+	if online != "":
+		return
 	if not is_free(world.player) or world.player.is_hidden():
 		return
 	var door := rescue_door_near(world.player.global_position)
@@ -413,6 +545,12 @@ func _tick_spectate() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var me := member(world.player)
 	if me != null and me.status == Status.CARRIED and event.pressed and not event.echo and event.physical_keycode in [KEY_A, KEY_D]:
+		if online == "client":
+			# The server's hunt_team owns the struggle bar; A/D only nudges it over RPC.
+			if net_hook != null:
+				net_hook.struggle_pressed()
+			get_viewport().set_input_as_handled()
+			return
 		# Only A then D then A counts: holding or hammering one key does nothing.
 		if event.physical_keycode != me.last_key:
 			me.struggle = minf(1.0, me.struggle + STRUGGLE_PRESS / grip(me))
@@ -420,5 +558,5 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			me.last_key = event.physical_keycode
 		get_viewport().set_input_as_handled()
 		return
-	if spectate_camera != null and event.pressed and not event.echo and event.keycode == KEY_TAB:
+	if online != "client" and spectate_camera != null and event.pressed and not event.echo and event.keycode == KEY_TAB:
 		_spectate_next()

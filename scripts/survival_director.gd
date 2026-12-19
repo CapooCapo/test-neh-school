@@ -18,6 +18,7 @@ var fear_pressure := 0.0
 var warning_time := 0.0
 var warning_text := ""
 var status_label: Label
+var online_client := false
 var warning_label: Label
 var end_panel: ColorRect
 var bell: AudioStreamPlayer
@@ -166,7 +167,7 @@ func advance_clock(delta: float) -> void:
 		preparation_time += delta
 	elif phase == Phase.NIGHT:
 		run_time += delta
-		if clock_reached_dawn() and world.progression.briefing_complete:
+		if clock_reached_dawn() and world.progression.briefing_complete and not online_client:
 			_finish_dawn()
 
 func clock_reached_dawn() -> bool:
@@ -188,6 +189,8 @@ func _finish_dawn() -> void:
 	if world.team != null:
 		survived = "06:00 · HOÀN THÀNH ĐÊM 1\nTrời sáng, bác bảo vệ mở cổng. %d/%d người trong nhóm còn trụ được." % [world.team.remaining(), world.team.members.size()]
 	end_text.text = (survived if won else "06:00 · ĐÊM 1 THẤT BẠI") + ("\n\nEnter · Về nhà ngủ · R · Chơi lại" if won else "\n\nR · Chơi lại")
+	if online_client:
+		end_text.text = (survived if won else "06:00 · ĐÊM 1 THẤT BẠI") + "\n\nEsc · Về sảnh chờ"
 	if world.test_cheats.used_this_run:
 		end_text.text += "\nTEST · Có dùng cheat trong lượt này"
 	end_panel.show()
@@ -208,6 +211,8 @@ func team_lost() -> void:
 	won = false
 	world.player.velocity = Vector3.ZERO
 	end_text.text = "ĐÊM 1 THẤT BẠI\nCả nhóm đều đã bị bác bảo vệ bắt.\n\nR · Chơi lại"
+	if online_client:
+		end_text.text = "ĐÊM 1 THẤT BẠI\nCả nhóm đều đã bị bác bảo vệ bắt.\n\nEsc · Về sảnh chờ"
 	end_panel.show()
 	bell.stop()
 	midnight_bell.stop()

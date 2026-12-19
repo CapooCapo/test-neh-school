@@ -255,6 +255,36 @@ func get_me() -> Dictionary:
 		profile = d
 	return d
 
+# ---------------------------------------------------------------- identity + skins
+
+func player_equipped_skin() -> String:
+	return str(profile.get("player", {}).get("equippedSkin", "skin-mac-dinh"))
+
+func owns(item_id: String) -> bool:
+	for entry in profile.get("inventory", []):
+		if entry is Dictionary and str(entry.get("itemId", "")) == item_id and int(entry.get("qty", 0)) >= 1:
+			return true
+	return false
+
+func equip_skin(item_id: String) -> Dictionary:
+	var d := await _api(HTTPClient.METHOD_POST, "/api/me/equip", {"itemId": item_id})
+	if bool(d.get("ok", false)):
+		if profile.get("player") is Dictionary:
+			profile.player["equippedSkin"] = item_id
+	return d
+
+func set_player_name(new_name: String) -> Dictionary:
+	var d := await _api(HTTPClient.METHOD_POST, "/api/me/profile", {"name": new_name})
+	if bool(d.get("ok", false)):
+		await get_me()
+	return d
+
+func server_status() -> Dictionary:
+	return await _api(HTTPClient.METHOD_GET, "/api/server", null, false)
+
+func wake_server() -> Dictionary:
+	return await _api(HTTPClient.METHOD_POST, "/api/server/wake", {}, true)
+
 func health() -> Dictionary:
 	return await _api(HTTPClient.METHOD_GET, "/api/health", null, false)
 

@@ -36,6 +36,8 @@ func _draw() -> void:
 		if not held and after > 0.0:
 			draw_rect(Rect2(row + Vector2(220 * after, 5), Vector2(1, 8)), Color(INK, 0.5))
 	var me = team.member(team.world.player)
+	if me == null:
+		return
 	# Top centre: the guard's shout and the item bar own the bottom of the screen.
 	var middle := Vector2(view.x * 0.5, 96)
 	match me.status:
