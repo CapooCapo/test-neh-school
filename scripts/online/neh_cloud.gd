@@ -48,9 +48,13 @@ func _ready() -> void:
 		# a dead deployment. NEH_CLOUD_API is still the explicit override.
 		api_base = DEFAULT_API
 	api_base = api_base.rstrip("/")
-	region = str(saved.get("region", ""))
-	client_id = str(saved.get("client_id", ""))
-	ws_url = str(saved.get("ws_url", ""))
+	# Always discover region/client_id/ws_url from the live config.js: after a
+	# redeploy the Cognito pool/client and WebSocket URL change while the cached
+	# user://neh_cloud.cfg still holds the previous stack's identifiers. Only the
+	# guest username/password are cached.
+	region = ""
+	client_id = ""
+	ws_url = ""
 	set_process(true)
 
 # ---------------------------------------------------------------- config
