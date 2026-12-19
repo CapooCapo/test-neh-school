@@ -43,8 +43,9 @@ func _ready() -> void:
 	api_base = OS.get_environment("NEH_CLOUD_API").strip_edges()
 	var saved := _load_cfg()
 	if api_base == "":
-		api_base = str(saved.get("api_base", "")).strip_edges()
-	if api_base == "":
+		# The stable domain from DEFAULT_API always wins over a cached value: an old
+		# CloudFront hostname saved by a previous session must not pin the client to
+		# a dead deployment. NEH_CLOUD_API is still the explicit override.
 		api_base = DEFAULT_API
 	api_base = api_base.rstrip("/")
 	region = str(saved.get("region", ""))
