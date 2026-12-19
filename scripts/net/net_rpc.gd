@@ -30,10 +30,12 @@ var _verify_queue: Array = []
 var _verifying := false
 var _idle_path := ""
 var _idle_clock := 0.0
+var _server_started_unix := 0
 
 func server_started() -> void:
 	mode = "server"
 	_idle_path = str(OS.get_environment("NEH_IDLE_FILE")).strip_edges()
+	_server_started_unix = int(Time.get_unix_time_from_system())
 	set_process(true)
 
 # ---------------------------------------------------------------- client request wrappers
@@ -301,7 +303,9 @@ func _process(delta: float) -> void:
 		if not busy:
 			# First moment with nobody on: stamp the start of the idle window and keep it until busy again.
 			content = previous
-			if content == "" or content == "busy" or not content.is_valid_int():
+			# A stamp from before this server process started (left on the EBS disk across a
+			# stop/start) must not count as idle time on the new boot; start a fresh window.
+			if content == "" or content == "busy" or not content.is_valid_int() or content.to_int() < _server_started_unix:
 				content = str(int(Time.get_unix_time_from_system()))
 		f.store_line(content)
 		f.close()
