@@ -1,7 +1,7 @@
 extends Node
 ## One Night 1 co-op match on the game server: loads the real school scene headless, turns every
 ## connected client into a puppet the guard can catch, and broadcasts the guard + team state.
-const STATE_HZ := 10.0
+const STATE_HZ := 20.0
 const END_LINGER := 25.0
 const JOIN_TIMEOUT := 90.0
 

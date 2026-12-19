@@ -94,11 +94,9 @@ func _build_panel() -> void:
 const ONLINE_SPAWN := Vector3(12, 0.05, 75.2)
 
 func _online_spawn(index: int, offset: float) -> Vector3:
-	var map: RID = world.get_world_3d().navigation_map
-	var base: Vector3 = ONLINE_SPAWN + Vector3(1.6 + index * 1.3, 0, -1.5 - (index % 2) * 0.8) + Vector3(offset, 0, 0)
-	if NavigationServer3D.map_get_iteration_id(map) == 0:
-		return base + Vector3.UP * 0.05
-	return NavigationServer3D.map_get_closest_point(map, base) + Vector3.UP * 0.05
+	# Fixed, walkable spawn beside the gate. Do not query the navigation map here: it may not
+	# have synced yet and then returns (0, 0, 0), dropping every puppet on top of the guard.
+	return ONLINE_SPAWN + Vector3(1.6 + index * 1.3, 0, -1.5 - (index % 2) * 0.8) + Vector3(offset, 0, 0) + Vector3.UP * 0.05
 
 # Dedicated game server: real players are puppets the guard's own rules can catch.
 func setup_online_server(school: Node3D, players: Array) -> void:

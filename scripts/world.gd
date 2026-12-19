@@ -414,9 +414,13 @@ func _begin_night_one() -> void:
 # fresh player. Wait for the first sync before setting the team up.
 func _wait_navigation_ready() -> void:
 	var map: RID = get_world_3d().navigation_map
+	var probe := Vector3(12.0, 0.05, 75.2)
 	for i in range(240):
 		await get_tree().physics_frame
-		if NavigationServer3D.map_get_iteration_id(map) > 0:
+		if NavigationServer3D.map_get_iteration_id(map) == 0:
+			continue
+		var got := NavigationServer3D.map_get_closest_point(map, probe)
+		if got != Vector3.ZERO and got.distance_to(probe) < 4.0:
 			await get_tree().physics_frame
 			return
 
