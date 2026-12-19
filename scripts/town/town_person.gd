@@ -7,6 +7,17 @@ const BAR_WIDTH := 0.3
 const BAR_HEIGHT := 0.5
 const BAR_REACH := 0.62
 static var libraries := {}
+# "Male_Adult_14:grey" is the same person with grey hair: the town's old folk (no old models ship).
+const GREY_HAIR := """shader_type spatial;
+uniform sampler2D skin : source_color, filter_linear_mipmap;
+void fragment() {
+	vec3 c = texture(skin, UV).rgb;
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	float hair = 1.0 - smoothstep(0.2, 0.36, l);
+	ALBEDO = mix(c, vec3(0.6, 0.59, 0.57) * (0.8 + l), hair * 0.85);
+	ROUGHNESS = 0.8;
+}"""
+static var grey_shader: Shader
 var look := "Male_Adult_06"
 var height := 1.64
 var motion := "idle"
@@ -16,13 +27,25 @@ var animation: AnimationPlayer
 var standing_y := 0.0
 
 func _ready() -> void:
-	visual = load("res://assets/rocketbox/townsfolk/%s.fbx" % look).instantiate()
+	var parts := look.split(":")
+	var model: String = parts[0]
+	visual = load("res://assets/rocketbox/townsfolk/%s.fbx" % model).instantiate()
 	add_child(visual)
 	skeleton = visual.find_children("*", "Skeleton3D", true, false)[0]
 	var body: MeshInstance3D = visual.find_children("*", "MeshInstance3D", true, false)[0]
 	for surface in range(2):
+		var texture: Texture2D = load("res://assets/rocketbox/townsfolk/textures/%s_%s.jpg" % [model, ["body", "head"][surface]])
+		if surface == 1 and parts.has("grey"):
+			if grey_shader == null:
+				grey_shader = Shader.new()
+				grey_shader.code = GREY_HAIR
+			var aged := ShaderMaterial.new()
+			aged.shader = grey_shader
+			aged.set_shader_parameter("skin", texture)
+			body.set_surface_override_material(surface, aged)
+			continue
 		var skin := StandardMaterial3D.new()
-		skin.albedo_texture = load("res://assets/rocketbox/townsfolk/textures/%s_%s.jpg" % [look, ["body", "head"][surface]])
+		skin.albedo_texture = texture
 		skin.roughness = 0.8
 		body.set_surface_override_material(surface, skin)
 	# The third surface is eyelashes and hair cards; their texture is not shipped.

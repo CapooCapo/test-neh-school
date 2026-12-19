@@ -44,7 +44,9 @@ func setup(school: Node3D) -> void:
 	world.player.damaged.connect(func(_amount):
 		if panel_visible(): close())
 	name = "NightOneStory"
-	_clear_lure_room()
+	# Night 0 empties A-103 round the hair clip; by day (Ngày 2) it is an ordinary classroom.
+	if not world.get_tree().has_meta("school_day"):
+		_clear_lure_room()
 	clip = make_interactable("clip", CLIP_SPOT)
 	clip.rotation.y = 0.4
 	lure_light = OmniLight3D.new()
@@ -131,12 +133,19 @@ func make_interactable(kind: String, pos: Vector3) -> Node3D:
 	add_child(item)
 	return item
 
+# The chapter running the free school, if any: Night 2 or the school day. Both answer ui_open(),
+# locks_player(), goal() and hear().
+func chapter() -> Node:
+	if not free_roam: return null
+	if world.cement_night != null: return world.cement_night
+	return world.get("school_day")
+
 func panel_visible() -> bool:
-	if free_roam and world.cement_night != null and world.cement_night.ui_open(): return true
+	if chapter() != null and chapter().ui_open(): return true
 	return panel != null and panel.visible
 
 func narrative_paused() -> bool:
-	return free_roam and world.cement_night != null and world.cement_night.ui_open()
+	return chapter() != null and chapter().ui_open()
 
 func tutorial_active() -> bool:
 	return world.survival.active and stage < Stage.SURVIVE_NIGHT
@@ -147,7 +156,7 @@ func camera_allowed() -> bool:
 	return not tutorial_active() or stage == Stage.PHOTO_EVIDENCE and guard_part.part == guard_part.Part.PHOTO
 
 func controls_player() -> bool:
-	if free_roam and world.cement_night != null and world.cement_night.locks_player(): return true
+	if chapter() != null and chapter().locks_player(): return true
 	return runner.active or escape.locks_player() or restroom.locks_player() or guard_part.locks_player() or stage == Stage.BASEMENT_DESCENT
 
 func room_available(number: int) -> bool:
@@ -165,7 +174,7 @@ func can_cross_midnight() -> bool:
 	return stage == Stage.BASEMENT_DESCENT and stage_time >= DESCENT_SECONDS or briefing_complete
 
 func current_goal() -> String:
-	if free_roam and world.cement_night != null: return world.cement_night.goal()
+	if chapter() != null: return chapter().goal()
 	match stage:
 		Stage.ROOM_LURE: return "Khám phá ngôi trường"
 		Stage.NOISE_UPSTAIRS: return "Tiếng kính vỡ ngay trên lầu · Nước đang rỉ xuống trần"
@@ -286,7 +295,7 @@ func on_photo(framed: bool) -> void:
 	guard_part.guard.whistle_now()
 
 func hear_noise(at: Vector3, radius: float, source: String) -> void:
-	if free_roam and world.cement_night != null: world.cement_night.hear(at, radius, source)
+	if chapter() != null: chapter().hear(at, radius, source)
 	if guard_part != null and guard_part.active(): guard_part.guard.hear(at, radius, source)
 
 func photo_taken() -> void:

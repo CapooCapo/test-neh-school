@@ -37,6 +37,12 @@ var idle_clock := 0.0
 var click_sound: AudioStreamPlayer
 var phone: Control
 var job: Node
+# Ngày 2's morning: from home to the school gate (scripts/day/school_morning.gd).
+var school_morning: Node
+# The evening after a school day: work, rumours, then the night or bed (scripts/day/school_evening.gd).
+var school_evening: Node
+var shuttle: Node3D
+var job_events: Node
 
 func _ready() -> void:
 	sky = preload("res://scripts/town/town_sky.gd").new()
@@ -121,7 +127,28 @@ func _ready() -> void:
 	street_audio.volume_db = -14
 	add_child(street_audio)
 	street_audio.play()
-	_resume_day()
+	# Side jobs and hidden leads after a shift of part-time work (job_events.gd).
+	job_events = preload("res://scripts/town/job_events.gd").new()
+	add_child(job_events)
+	job_events.setup(self)
+	# The school shuttle between the NEH gate and Hẻm 31 (town_shuttle.gd).
+	shuttle = preload("res://scripts/town/town_shuttle.gd").new()
+	add_child(shuttle)
+	shuttle.setup(self)
+	if get_tree().has_meta("school_day"):
+		preload("res://scripts/game_progress.gd").mark("day2")
+		school_morning = preload("res://scripts/day/school_morning.gd").new()
+		add_child(school_morning)
+		school_morning.setup(self)
+		sky.apply(phase_for(minutes))
+	elif get_tree().has_meta("school_evening"):
+		preload("res://scripts/game_progress.gd").mark("day2")
+		school_evening = preload("res://scripts/day/school_evening.gd").new()
+		add_child(school_evening)
+		school_evening.setup(self)
+		sky.apply(phase_for(minutes))
+	else:
+		_resume_day()
 	_opening()
 
 func _spawn_player() -> void:
@@ -181,6 +208,9 @@ func _resume_day() -> void:
 
 func _opening() -> void:
 	hud.banner.text = "Khu phố Bến Trầu · " + clock_text()
+	if school_morning != null:
+		# Ngày 2 begins in the dark at 06:30, then the phone (school_morning.gd woke).
+		hud.banner.text = "NGÀY %d\n%s" % [int(story.gear.get("school_day", 2)), clock_text()]
 	await get_tree().create_timer(1.8).timeout
 	var tween := create_tween()
 	tween.tween_property(hud.fade, "modulate:a", 0.0, 1.2)
@@ -188,10 +218,18 @@ func _opening() -> void:
 	await tween.finished
 	hud.banner.text = ""
 	hud.banner.modulate.a = 1.0
-	hud.hint_once("Tới cổng trường bất cứ lúc nào để bắt đầu đêm · Tab: điện thoại")
+	if school_morning != null:
+		school_morning.woke()
+	elif school_evening != null:
+		hud.show_hint(school_evening.hint(), 6.0)
+	else:
+		hud.hint_once("Tới cổng trường bất cứ lúc nào để bắt đầu đêm · Tab: điện thoại")
 
 # The gate is the only way into the night, whenever the player feels ready.
 func enter_night() -> void:
+	if school_evening != null:
+		school_evening.day_over()
+		return
 	ending = true
 	job.abort()
 	bar.abort()
@@ -208,6 +246,31 @@ func enter_night() -> void:
 	get_tree().set_meta("night_one", true)
 	get_tree().change_scene_to_file("res://scenes/school_runtime.tscn")
 
+# A shift of part-time work is over: a little more khéo léo, and now and then something overheard
+# about the principal or the school's past (data/school_day.json "rumors", each heard once).
+const RUMOR_CHANCE := 0.5
+func job_done(kind: String) -> void:
+	var gear: Dictionary = story.gear
+	# The Ngày 2 flow's flags (day_state.gd): a shift done counts on the evening's tally.
+	var flags: Dictionary = gear.get("flags", {})
+	flags["delivery_completed" if kind == "ship" else "bartending_completed"] = true
+	gear.flags = flags
+	gear.skill = int(gear.get("skill", 0)) + 1
+	var line := "+1 khéo léo (%d)" % gear.skill
+	if randf() < RUMOR_CHANCE or gear.get("rumors", []).is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/school_day.json"))
+		var heard: Array = gear.get("rumors", [])
+		for entry in (parsed.rumors if parsed is Dictionary else []):
+			if entry.where == "job" and not heard.has(entry.id):
+				heard.append(entry.id)
+				gear.rumors = heard
+				line += " · Nghe lỏm: " + entry.text
+				break
+	story.pay(0)
+	hud.show_hint(line, 9.0)
+	if job_events != null:
+		job_events.offer(kind)
+
 func clock_text() -> String:
 	return "%02d:%02d" % [minutes / 60, minutes % 60]
 
@@ -216,7 +279,8 @@ func phase_for(time: int) -> int:
 
 func spend(amount: int) -> void:
 	minutes = mini(minutes + amount, DAY_END)
-	if amount > 0:
+	# The school morning is its own day: Day 1's saved clock stays as it was.
+	if amount > 0 and school_morning == null and school_evening == null:
 		story.gear.minutes = minutes
 		story.pay(0)
 	sky.apply(phase_for(minutes))
@@ -284,7 +348,7 @@ func _process(delta: float) -> void:
 	hud.goal.text = goal.text if lines.size() < 2 else "%s · T: đổi sang %s\n%s" % [line.title, lines[(at + 1) % lines.size()].title, goal.text]
 	_tick_route(delta)
 	phone.clock_label.text = clock_text()
-	hud.clock.text = "%s · %s · %d$" % [sky.PHASES[sky.phase].title, clock_text(), story.gear.money]
+	hud.clock.text = "%s · %s · %d$ · khéo léo %d" % [sky.PHASES[sky.phase].title, clock_text(), story.gear.money, int(story.gear.get("skill", 0))]
 	hud.targets = [{"position": goal.position, "label": "", "color": Color(1.0, 0.82, 0.24), "distance": true}]
 	if not player.riding() and player.global_position.distance_to(player.bike.global_position) > 12.0:
 		hud.targets.append({"position": player.bike.global_position, "label": "Xe", "color": Color(0.70, 0.86, 1.0), "low": true})
@@ -300,6 +364,8 @@ func quest_lines() -> Array:
 		lines.append({"id": "job", "title": "Giao hàng", "goal": job.objective()})
 	if bar.wants_goal():
 		lines.append({"id": "bar", "title": "Pha chế", "goal": bar.objective()})
+	if job_events != null and job_events.wants_goal():
+		lines.append({"id": "side", "title": "Việc phụ", "goal": job_events.objective()})
 	if not nav.is_empty():
 		lines.append({"id": "nav", "title": "Dẫn đường", "goal": {"text": "Tới %s\n%s" % [nav.label, guide.text], "position": nav.position}})
 	var present := {}

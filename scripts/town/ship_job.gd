@@ -604,6 +604,7 @@ func finish() -> void:
 	story.gear.earned += wage + bonus
 	story.gear.best_efficiency = maxf(story.gear.best_efficiency, eff)
 	story.pay(wage + bonus)
+	world.job_done("ship")
 	var report := _report_text(worked, wage, bonus, eff)
 	_clear()
 	_show_report(report)

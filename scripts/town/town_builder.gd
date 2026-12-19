@@ -747,8 +747,18 @@ func _school() -> void:
 		batch.box("aged", frame, Vector3(side * 76.0, 1.5, 0), Vector3(144, 3.0, 0.4), wall)
 		_solid(frame, Vector3(side * 76.0, 3, 0), Vector3(144, 12, 0.6))
 		batch.box("aged", frame, Vector3(side * 4.2, 2.3, 0), Vector3(1.0, 4.6, 1.0), Color(0.62, 0.62, 0.58))
-	batch.quad("rail", frame * Vector3(3.8, 0, 0), frame * Vector3(-3.8, 0, 0), frame * Vector3(-3.8, 3.2, 0), frame * Vector3(3.8, 3.2, 0), Color(0.5, 0.2, 0.14), Vector2(10, 2.0))
-	_solid(frame, Vector3(0, 3, 0), Vector3(8, 12, 0.4))
+	# On a school morning (Ngày 2, school_morning.gd) the gate stands open: each leaf swung in
+	# against the wall; the way through stops a little inside, where the gate's prompt is.
+	if Engine.get_main_loop().has_meta("school_day"):
+		for side in [-1.0, 1.0]:
+			var hinge := Vector3(side * 3.8, 0, 0)
+			var tip := Vector3(side * 3.8, 0, 3.6)
+			batch.quad("rail", frame * hinge, frame * tip, frame * (tip + Vector3(0, 3.2, 0)), frame * (hinge + Vector3(0, 3.2, 0)), Color(0.5, 0.2, 0.14), Vector2(5, 2.0))
+			batch.quad("rail", frame * tip, frame * hinge, frame * (hinge + Vector3(0, 3.2, 0)), frame * (tip + Vector3(0, 3.2, 0)), Color(0.5, 0.2, 0.14), Vector2(5, 2.0))
+		_solid(frame, Vector3(0, 3, 3.0), Vector3(8, 12, 0.4))
+	else:
+		batch.quad("rail", frame * Vector3(3.8, 0, 0), frame * Vector3(-3.8, 0, 0), frame * Vector3(-3.8, 3.2, 0), frame * Vector3(3.8, 3.2, 0), Color(0.5, 0.2, 0.14), Vector2(10, 2.0))
+		_solid(frame, Vector3(0, 3, 0), Vector3(8, 12, 0.4))
 	batch.box("paint", frame, Vector3(0, 4.7, 0), Vector3(9.6, 0.9, 0.3), Color(0.32, 0.34, 0.34))
 	var label := Label3D.new()
 	label.font = ThemeDB.fallback_font

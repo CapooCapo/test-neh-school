@@ -26,7 +26,15 @@ static func fresh() -> Dictionary:
 		"job_board": false, "job_applied": false, "bar_applied": false, "bar_appt": -1, "bar_hired": false, "bar_shifts": 0, "bar_earned": 0, "bar_best": 0, "job_known": false, "job_appt": -1,
 		# The café calls its bartender in on busy days: the day number, the calls already made ("day:minute"),
 		# and an accepted call (turn up by this minute, -1: none; how many customers it brings).
-		"town_day": 1, "bar_called": [], "bar_call_until": -1, "bar_call_size": 0}
+		"town_day": 1, "bar_called": [], "bar_call_until": -1, "bar_call_size": 0,
+		# Ngày 2 onwards (scripts/day/): khéo léo from work, rumours overheard, clues found at school, the
+		# long jump record, the group's plan ("tonight" / "later"), and which school day it is.
+		"skill": 0, "rumors": [], "school_clues": [], "long_jump_best": 0.0, "night_plan": "", "school_day": 2,
+		# Ngày 2's choices (scripts/day/day_state.gd): kiến thức, the story flags that were set, how
+		# each person feels about Peter, and what he has noted down (seen or only heard).
+		"knowledge": 0, "flags": {}, "relations": {}, "notes": [],
+		# The day's four subjects, picked at home in the morning so the phone can show the timetable.
+		"today_subjects": []}
 
 # Mười Gió's goods are a task, not luggage: owning them never takes a bag slot by day.
 const BLACK_MARKET := [

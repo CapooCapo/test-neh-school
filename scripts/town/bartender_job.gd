@@ -655,6 +655,8 @@ func _finish(summary: Dictionary) -> void:
 	world.player.enabled = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	world.story.pay(wage + tips)
+	if summary.served > 0:
+		world.job_done("bar")
 	world.spend(worked)
 	var tip_text := "tiền boa %d$" % tips if tips > 0 else "không có tiền boa (cần mọi ly đều 10 điểm)"
 	world.hud.show_hint("Hết ca pha chế: lương giờ %d$ + %s" % [wage, tip_text], 7.0)
