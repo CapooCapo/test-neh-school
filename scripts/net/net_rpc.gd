@@ -21,7 +21,7 @@ const MAX_CHAT := 280
 const ServerMatch := preload("res://scripts/net/server_match.gd")
 
 var mode := "client"
-var api_base := "https://d1wjup3gcbd6an.cloudfront.net"
+var api_base := "https://neh.astrialtech.com"
 # server state
 var peers := {}           # peer_id -> {id, name, skin, ready, room, owned}
 var rooms := {}           # code -> {code, title, host, maxPlayers, status, members, chat, created}

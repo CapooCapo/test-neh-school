@@ -6,7 +6,7 @@ DynamoDB + Step Functions + EventBridge + S3/CloudFront + WAF), còn **sảnh ch
 chung** chạy trên một **máy chủ Godot headless (EC2)** — xem repo hạ tầng
 [`Hazhaz1412/neh-school-cloud`](https://github.com/Hazhaz1412/neh-school-cloud).
 
-- API/show-tech: `https://d1wjup3gcbd6an.cloudfront.net`
+- API/show-tech: `https://neh.astrialtech.com`
 - Máy chủ game Godot: `13.215.43.186:7777` (UDP, ENet) — địa chỉ lấy động từ `GET /api/server`
 - Đổi API: biến môi trường `NEH_CLOUD_API` hoặc `user://neh_cloud.cfg` (`[cloud] api_base=...`)
 - Đổi máy chủ game: `NEH_GAME_SERVER=host[:port]` hoặc `user://neh_cloud.cfg` (`[cloud] game_server=...`)
