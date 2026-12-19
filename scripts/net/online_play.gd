@@ -2,7 +2,7 @@ extends Node
 ## Client side of a Night 1 co-op match: streams this player's position/flags to the game server
 ## and applies the server's guard + team snapshots to the local scene. The server owns the rules
 ## (captures, jail, rescue, night clock); the local player still walks with the normal controls.
-const SEND_HZ := 15.0
+const SEND_HZ := 20.0
 const Skins := preload("res://scripts/online/skins.gd")
 
 var world: Node3D
@@ -20,6 +20,9 @@ var _saved_layer := 0
 var _layer_saved := false
 var _out := false
 var _have_guard := false
+var _guard_target := Vector3.ZERO
+var _guard_yaw_target := 0.0
+var _guard_snap := true
 var _avatars := {}       # peer -> net_avatar
 var _out_label: Label
 
@@ -54,6 +57,13 @@ func _on_joined(_info: Dictionary) -> void:
 # ---------------------------------------------------------------- outgoing
 
 func _physics_process(delta: float) -> void:
+	if world != null and _have_guard and world.hunt != null and world.hunt.hunter != null:
+		# Snapshots arrive at 20 Hz over a jittery link; move the guard picture smoothly between
+		# them instead of teleporting him every packet.
+		var hunter = world.hunt.hunter
+		var k := clampf(delta * 16.0, 0.0, 1.0)
+		hunter.global_position = hunter.global_position.lerp(_guard_target, k)
+		hunter.rotation.y = lerp_angle(hunter.rotation.y, _guard_yaw_target, k)
 	if world == null or net_rpc == null or not _joined or _ended:
 		return
 	_send_clock += delta
@@ -142,8 +152,12 @@ func _apply_guard(g: Dictionary) -> void:
 	var hunter = world.hunt.hunter
 	var point = g.get("p", Vector3.ZERO)
 	if point is Vector3:
-		hunter.global_position = point
-	hunter.rotation.y = float(g.get("y", 0.0))
+		if _guard_snap or point.distance_to(hunter.global_position) > 12.0:
+			hunter.global_position = point
+			hunter.rotation.y = float(g.get("y", 0.0))
+			_guard_snap = false
+		_guard_target = point
+	_guard_yaw_target = float(g.get("y", 0.0))
 	_have_guard = true
 	if hunter.model != null and hunter.model.body != null and hunter.model.body.animation != null:
 		var anim: AnimationPlayer = hunter.model.body.animation

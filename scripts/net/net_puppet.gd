@@ -40,8 +40,8 @@ func _physics_process(delta: float) -> void:
 	if not have_target:
 		return
 	var before := global_position
-	global_position = global_position.lerp(target_pos, clampf(delta * 14.0, 0.0, 1.0))
-	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 14.0, 0.0, 1.0))
+	global_position = global_position.lerp(target_pos, clampf(delta * 20.0, 0.0, 1.0))
+	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * 20.0, 0.0, 1.0))
 	velocity = (global_position - before) / maxf(delta, 0.001)
 
 func sight_point() -> Vector3:
