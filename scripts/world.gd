@@ -409,9 +409,21 @@ func _begin_night_one() -> void:
 	hunt.hunting_night = true
 	notify("Đêm 1 · Cả nhóm trụ tới 06:00 · Bị bắt thì chờ đồng đội cứu")
 
+# The navigation map is synced on a physics tick after the mesh is assigned; spawning a puppet
+# or the guard before that returns the origin for every nav query and puts the guard on top of a
+# fresh player. Wait for the first sync before setting the team up.
+func _wait_navigation_ready() -> void:
+	var map: RID = get_world_3d().navigation_map
+	for i in range(240):
+		await get_tree().physics_frame
+		if NavigationServer3D.map_get_iteration_id(map) > 0:
+			await get_tree().physics_frame
+			return
+
 # Dedicated server: the real school runs headless; each connected player is a puppet.
 func _begin_night_one_online() -> void:
 	_night_one_scene_setup()
+	await _wait_navigation_ready()
 	player.max_stamina = HUNT_STAMINA
 	player.stamina = HUNT_STAMINA
 	team = preload("res://scripts/hunt_team.gd").new()
@@ -422,6 +434,7 @@ func _begin_night_one_online() -> void:
 # Game client: own player with normal controls, avatars + guard driven by server snapshots.
 func _begin_night_one_online_client() -> void:
 	_night_one_scene_setup()
+	await _wait_navigation_ready()
 	var gear := Gear.read()
 	player.inventory.assign(Gear.loadout(gear))
 	player.select_item("torch")

@@ -3,6 +3,7 @@ extends Node
 ## connected client into a puppet the guard can catch, and broadcasts the guard + team state.
 const STATE_HZ := 10.0
 const END_LINGER := 25.0
+const JOIN_TIMEOUT := 90.0
 
 var net: Node
 var code := ""
@@ -12,6 +13,7 @@ var world: Node3D
 var built := false
 var over := false
 var end_at := 0.0
+var end_info := {}
 var _clock := 0.0
 var _puppets := {}               # peer -> net_puppet
 
@@ -22,6 +24,13 @@ func start(net_ref: Node, room_code: String, members: Array) -> void:
 	_build.call_deferred()
 
 func _build() -> void:
+	# Wait until every client has loaded its scene and sent c_match_join; otherwise the guard
+	# would already be hunting stationary puppets while the clients are still on the loading
+	# screen (and a one-player wipe could end the match before its client ever joins).
+	var waited := 0.0
+	while joined.size() < players.size() and waited < JOIN_TIMEOUT:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
 	world = load("res://scenes/school_runtime.tscn").instantiate()
 	world.set("online_role", "server")
 	world.set("online_players", players)
@@ -47,6 +56,9 @@ func _flush_joins() -> void:
 func _send_joined(peer_id: int) -> void:
 	net._send(peer_id, "s_match_joined", {"code": code, "you": peer_id, "members": players})
 	_send_state(peer_id)
+	# A client that joins after the match already ended still has to see the result screen.
+	if over and not end_info.is_empty():
+		net._send(peer_id, "s_match_event", end_info)
 
 func peer_join(peer_id: int, room_code: String) -> void:
 	if room_code != code:
@@ -118,13 +130,14 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(world) and world.survival.finished:
 		over = true
 		end_at = Time.get_ticks_msec() / 1000.0 + END_LINGER
+		end_info = {
+			"k": "end",
+			"won": world.survival.won,
+			"standing": world.team.standing(),
+			"total": world.team.members.size(),
+		}
 		for peer in joined.keys():
-			net._send(int(peer), "s_match_event", {
-				"k": "end",
-				"won": world.survival.won,
-				"standing": world.team.standing(),
-				"total": world.team.members.size(),
-			})
+			net._send(int(peer), "s_match_event", end_info)
 		net.match_finished(code)
 
 func _send_state(to_peer: int) -> void:

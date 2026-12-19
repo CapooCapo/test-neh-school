@@ -96,6 +96,8 @@ const ONLINE_SPAWN := Vector3(12, 0.05, 75.2)
 func _online_spawn(index: int, offset: float) -> Vector3:
 	var map: RID = world.get_world_3d().navigation_map
 	var base: Vector3 = ONLINE_SPAWN + Vector3(1.6 + index * 1.3, 0, -1.5 - (index % 2) * 0.8) + Vector3(offset, 0, 0)
+	if NavigationServer3D.map_get_iteration_id(map) == 0:
+		return base + Vector3.UP * 0.05
 	return NavigationServer3D.map_get_closest_point(map, base) + Vector3.UP * 0.05
 
 # Dedicated game server: real players are puppets the guard's own rules can catch.
@@ -362,7 +364,11 @@ func _eliminate(entry: Member) -> void:
 	_check_wipe()
 
 func _check_wipe() -> void:
-	if lost or standing() > 0:
+	if lost:
+		return
+	# Someone still free, or grabbed but able to break free, keeps the team alive.
+	var fighting := members.filter(func(entry): return entry.status == Status.FREE or entry.status == Status.CARRIED).size()
+	if fighting > 0:
 		return
 	lost = true
 	world.survival.team_lost()

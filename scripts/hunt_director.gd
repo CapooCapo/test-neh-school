@@ -53,6 +53,8 @@ func _far_point(from: Vector3) -> Vector3:
 		if distance > reach and absf(point.y) < 1.0:
 			reach = distance
 			best = point
+	if NavigationServer3D.map_get_iteration_id(map) == 0:
+		return best + Vector3.UP * 0.05
 	return NavigationServer3D.map_get_closest_point(map, best) + Vector3.UP * 0.05
 
 # The guard is told about one student at a time: mostly the nearest, now and then another.
