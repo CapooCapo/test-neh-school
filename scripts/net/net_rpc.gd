@@ -292,7 +292,15 @@ func _process(delta: float) -> void:
 	var f := FileAccess.open(_idle_path, FileAccess.WRITE)
 	if f != null:
 		var busy := peers.size() > 0 or not rooms.is_empty() or match_node != null
-		f.store_line("busy" if busy else str(int(Time.get_unix_time_from_system())))
+		var content := "busy"
+		if not busy:
+			# First moment with nobody on: stamp the start of the idle window and keep it until busy again.
+			content = ""
+			if FileAccess.file_exists(_idle_path):
+				content = FileAccess.get_file_as_string(_idle_path).strip_edges()
+			if content == "" or content == "busy" or not content.is_valid_int():
+				content = str(int(Time.get_unix_time_from_system()))
+		f.store_line(content)
 		f.close()
 
 func _send(peer_id: int, method: String, data: Dictionary) -> void:
