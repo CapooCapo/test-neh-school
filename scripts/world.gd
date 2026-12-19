@@ -22,6 +22,8 @@ const Progress := preload("res://scripts/game_progress.gd")
 # Night 1 is hunted by the guard through the whole school.
 var guard_night := false
 var cement_night: Node
+# Ngày 2, the school by day (scripts/day/school_day.gd).
+var school_day: Node
 # AI A of Night 1 (hunt_director.gd); its `hunter` is the guard himself.
 var hunt: Node
 # Night 1's four students (hunt_team.gd); null on other nights.
@@ -150,6 +152,9 @@ func _ready() -> void:
 	elif get_tree().has_meta("cement_night"):
 		get_tree().remove_meta("next_survival_run")
 		call_deferred("_begin_cement_night")
+	elif get_tree().has_meta("school_day"):
+		get_tree().remove_meta("next_survival_run")
+		call_deferred("_begin_school_day")
 	elif bool(get_tree().get_meta("next_survival_run", false)):
 		get_tree().remove_meta("next_survival_run")
 		survival.call_deferred("start_run")
@@ -294,7 +299,7 @@ func _process(delta: float) -> void:
 	interaction_label.visible = not journal.panel_visible() and not progression.panel_visible() and not map_panel.visible
 	help_panel.visible = paused_by_user and not survival.opening.playing
 	# The phone's camera app fills the right edge where the key list sits.
-	key_hints.visible = not survival.opening.playing and not (player.camera_is_phone and player.camera_aiming and player.held_visual.camera_raised())
+	key_hints.visible = not survival.opening.playing and not (school_day != null and school_day.ui_open()) and not (player.camera_is_phone and player.camera_aiming and player.held_visual.camera_raised())
 	cheat_finish_button.visible = test_cheats.enabled and not survival.finished
 	if player.is_hidden():
 		interaction_label.text = "E · Ra ngoài"
@@ -366,6 +371,13 @@ func _begin_cement_night() -> void:
 	cement_night = preload("res://scripts/cement/cement_night.gd").new()
 	add_child(cement_night)
 	cement_night.setup(self)
+
+func _begin_school_day() -> void:
+	Progress.mark("day2")
+	survival.start_run(false)
+	school_day = preload("res://scripts/day/school_day.gd").new()
+	add_child(school_day)
+	school_day.setup(self)
 
 func _begin_night_one() -> void:
 	Progress.mark("night1")

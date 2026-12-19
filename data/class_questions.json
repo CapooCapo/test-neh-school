@@ -1,0 +1,89 @@
+{
+  "_note": "Ngân hàng câu hỏi trên lớp (Ngày 2). Mỗi câu: q = câu hỏi, a = 4 đáp án (đáp án ĐÚNG luôn đứng đầu, game tự xáo), why = giải thích ngắn hiện sau khi trả lời. Trình độ lớp 11-12 và tin học cơ bản.",
+  "subjects": [
+    {
+      "id": "ly", "title": "Vật lý", "teacher": "Thầy dạy Lý", "look": "Male_Adult_14",
+      "intro": "Cả lớp ổn định. Hôm nay ôn lại điện học và dao động.",
+      "questions": [
+        {"q": "Điện trở 10 Ω đặt vào hiệu điện thế 20 V. Cường độ dòng điện qua nó là bao nhiêu?", "a": ["2 A", "0,5 A", "200 A", "30 A"], "why": "Định luật Ôm: I = U / R = 20 / 10 = 2 A."},
+        {"q": "Công suất tỏa nhiệt trên điện trở R khi có dòng I chạy qua là?", "a": ["P = I²R", "P = IR²", "P = R / I", "P = R / I²"], "why": "P = UI mà U = IR, nên P = I²R."},
+        {"q": "Hai điện trở 6 Ω và 3 Ω mắc song song. Điện trở tương đương là?", "a": ["2 Ω", "9 Ω", "4,5 Ω", "18 Ω"], "why": "1/R = 1/6 + 1/3 = 1/2, nên R = 2 Ω."},
+        {"q": "Đơn vị của cảm ứng từ B là gì?", "a": ["Tesla (T)", "Weber (Wb)", "Henry (H)", "Fara (F)"], "why": "Weber là đơn vị từ thông, Henry là độ tự cảm, Fara là điện dung."},
+        {"q": "Chu kỳ dao động của con lắc lò xo (khối lượng m, độ cứng k) là?", "a": ["T = 2π√(m/k)", "T = 2π√(k/m)", "T = 2π√(l/g)", "T = √(m/k) / 2π"], "why": "ω = √(k/m) nên T = 2π/ω = 2π√(m/k). Công thức √(l/g) là của con lắc đơn."},
+        {"q": "Sóng âm KHÔNG truyền được trong môi trường nào?", "a": ["Chân không", "Nước", "Thép", "Không khí"], "why": "Sóng âm là sóng cơ, cần môi trường vật chất để truyền."},
+        {"q": "Liên hệ giữa tốc độ truyền sóng v, bước sóng λ và tần số f là?", "a": ["v = λf", "λ = vf", "f = vλ", "v = λ / f"], "why": "Trong một chu kỳ sóng đi được một bước sóng: λ = vT = v / f."},
+        {"q": "Năng lượng của một phôtôn có tần số f là?", "a": ["ε = hf", "ε = h / f", "ε = hf²", "ε = f / h"], "why": "Thuyết lượng tử Planck: ε = hf, h là hằng số Planck."}
+      ]
+    },
+    {
+      "id": "hoa", "title": "Hóa học", "teacher": "Cô dạy Hóa", "look": "Female_Adult_11",
+      "intro": "Các em lấy bảng tuần hoàn ra, cô kiểm tra bài cũ.",
+      "questions": [
+        {"q": "Số oxi hóa của lưu huỳnh (S) trong H₂SO₄ là?", "a": ["+6", "+4", "−2", "+2"], "why": "2·(+1) + x + 4·(−2) = 0, nên x = +6."},
+        {"q": "Dung dịch HCl 0,01 M có pH bằng bao nhiêu?", "a": ["2", "1", "12", "0,01"], "why": "HCl điện li hoàn toàn: [H⁺] = 10⁻² M, pH = −log[H⁺] = 2."},
+        {"q": "Chất nào sau đây là axit yếu?", "a": ["CH₃COOH", "HCl", "HNO₃", "H₂SO₄"], "why": "Axit axetic chỉ điện li một phần trong nước; ba chất còn lại là axit mạnh."},
+        {"q": "Kim loại nào dẫn điện tốt nhất?", "a": ["Bạc (Ag)", "Đồng (Cu)", "Nhôm (Al)", "Sắt (Fe)"], "why": "Thứ tự dẫn điện: Ag > Cu > Au > Al > Fe."},
+        {"q": "Công thức chung của dãy đồng đẳng ankan là?", "a": ["CₙH₂ₙ₊₂", "CₙH₂ₙ", "CₙH₂ₙ₋₂", "CₙH₂ₙ₋₆"], "why": "Ankan là hiđrocacbon no, mạch hở: CₙH₂ₙ₊₂ (n ≥ 1)."},
+        {"q": "4,4 gam CO₂ (M = 44 g/mol) có bao nhiêu mol?", "a": ["0,1 mol", "1 mol", "0,44 mol", "10 mol"], "why": "n = m / M = 4,4 / 44 = 0,1 mol."},
+        {"q": "Khí nào làm đục nước vôi trong?", "a": ["CO₂", "O₂", "N₂", "H₂"], "why": "CO₂ + Ca(OH)₂ → CaCO₃↓ + H₂O, kết tủa trắng làm đục nước vôi."},
+        {"q": "Nguyên tố có Z = 11 thuộc nhóm nào?", "a": ["IA (kim loại kiềm)", "IIA", "VIIA", "VIIIA"], "why": "Cấu hình 1s²2s²2p⁶3s¹: một electron lớp ngoài cùng, đó là natri (Na)."}
+      ]
+    },
+    {
+      "id": "sinh", "title": "Sinh học", "teacher": "Cô dạy Sinh", "look": "Female_Adult_05",
+      "intro": "Hôm nay mình ôn di truyền và tế bào nhé.",
+      "questions": [
+        {"q": "Bào quan nào là nơi diễn ra hô hấp tế bào?", "a": ["Ti thể", "Lục lạp", "Ribôxôm", "Bộ máy Gôngi"], "why": "Ti thể tạo ATP qua hô hấp; lục lạp là nơi quang hợp."},
+        {"q": "Bộ ba mở đầu trên mARN là?", "a": ["AUG", "UAA", "UAG", "UGA"], "why": "AUG mã hóa mêtiônin và mở đầu dịch mã; UAA, UAG, UGA là bộ ba kết thúc."},
+        {"q": "Trong phân tử ADN, ađênin (A) liên kết với?", "a": ["T bằng 2 liên kết hiđrô", "G bằng 3 liên kết hiđrô", "T bằng 3 liên kết hiđrô", "X bằng 2 liên kết hiđrô"], "why": "Nguyên tắc bổ sung: A = T (2 liên kết), G ≡ X (3 liên kết)."},
+        {"q": "Bộ nhiễm sắc thể lưỡng bội (2n) của người là?", "a": ["46", "23", "48", "44"], "why": "Người có 23 cặp NST: 2n = 46."},
+        {"q": "Phép lai Aa × Aa (trội hoàn toàn) cho tỉ lệ kiểu hình là?", "a": ["3 : 1", "1 : 2 : 1", "1 : 1", "9 : 3 : 3 : 1"], "why": "Kiểu gen 1AA : 2Aa : 1aa, trội hoàn toàn nên kiểu hình 3 trội : 1 lặn."},
+        {"q": "Quá trình tổng hợp ARN từ mạch khuôn ADN gọi là?", "a": ["Phiên mã", "Dịch mã", "Nhân đôi ADN", "Đột biến gen"], "why": "Phiên mã tạo ARN; dịch mã là tổng hợp prôtêin từ mARN."},
+        {"q": "Pha sáng của quang hợp diễn ra ở đâu?", "a": ["Màng tilacôit", "Chất nền strôma", "Ti thể", "Tế bào chất"], "why": "Pha sáng ở màng tilacôit; pha tối (chu trình Canvin) ở strôma."},
+        {"q": "Hội chứng Đao là do?", "a": ["Ba nhiễm sắc thể số 21", "Mất đoạn nhiễm sắc thể số 5", "Chỉ có một NST X (XO)", "Bộ NST giới tính XXY"], "why": "Đao: thể ba NST 21. XO là Tơcnơ, XXY là Claiphentơ."}
+      ]
+    },
+    {
+      "id": "toan", "title": "Toán", "teacher": "Thầy dạy Toán", "look": "Male_Adult_02",
+      "intro": "Lên bảng không cần, các em trả lời nhanh tại chỗ.",
+      "questions": [
+        {"q": "Đạo hàm của f(x) = x³ là?", "a": ["3x²", "x²", "3x³", "x⁴ / 4"], "why": "(xⁿ)' = n·xⁿ⁻¹, nên (x³)' = 3x². x⁴/4 là nguyên hàm."},
+        {"q": "Tích phân ∫₀¹ 2x dx bằng?", "a": ["1", "2", "1/2", "0"], "why": "Nguyên hàm của 2x là x², lấy từ 0 tới 1: 1 − 0 = 1."},
+        {"q": "log₂ 8 bằng bao nhiêu?", "a": ["3", "4", "2", "8"], "why": "2³ = 8."},
+        {"q": "Nghiệm của phương trình 2ˣ = 16 là?", "a": ["x = 4", "x = 8", "x = 3", "x = 2"], "why": "16 = 2⁴."},
+        {"q": "Số tổ hợp chập 2 của 5 phần tử (C₅²) là?", "a": ["10", "20", "5", "25"], "why": "C₅² = 5! / (2!·3!) = 10. Còn A₅² = 20 là chỉnh hợp."},
+        {"q": "sin²x + cos²x bằng?", "a": ["1", "0", "2", "tan x"], "why": "Hằng đẳng thức lượng giác cơ bản, đúng với mọi x."},
+        {"q": "Giới hạn lim (x→0) sin x / x bằng?", "a": ["1", "0", "+∞", "Không tồn tại"], "why": "Giới hạn lượng giác cơ bản."},
+        {"q": "Cấp số cộng có u₁ = 2, công sai d = 3. Số hạng u₅ là?", "a": ["14", "17", "11", "15"], "why": "uₙ = u₁ + (n − 1)d = 2 + 4·3 = 14."}
+      ]
+    },
+    {
+      "id": "giaithuat", "title": "Giải thuật", "teacher": "Thầy dạy Tin", "look": "Male_Adult_06",
+      "intro": "Bài hôm nay: độ phức tạp và các cấu trúc dữ liệu cơ bản.",
+      "questions": [
+        {"q": "Độ phức tạp của tìm kiếm nhị phân trên mảng đã sắp xếp n phần tử là?", "a": ["O(log n)", "O(n)", "O(n log n)", "O(1)"], "why": "Mỗi bước loại đi một nửa số phần tử còn lại."},
+        {"q": "Cấu trúc dữ liệu \"vào sau ra trước\" (LIFO) là?", "a": ["Ngăn xếp (stack)", "Hàng đợi (queue)", "Cây nhị phân", "Bảng băm"], "why": "Hàng đợi là FIFO, vào trước ra trước."},
+        {"q": "Thuật toán sắp xếp nào luôn chạy trong O(n log n)?", "a": ["Sắp xếp trộn (merge sort)", "Sắp xếp nổi bọt (bubble sort)", "Sắp xếp chèn (insertion sort)", "Sắp xếp chọn (selection sort)"], "why": "Merge sort chia đôi rồi trộn: O(n log n) cả trường hợp xấu nhất."},
+        {"q": "Tìm kiếm theo chiều rộng (BFS) dùng cấu trúc dữ liệu nào?", "a": ["Hàng đợi", "Ngăn xếp", "Đống (heap)", "Bảng băm"], "why": "BFS xét các đỉnh theo thứ tự được phát hiện. DFS mới dùng ngăn xếp."},
+        {"q": "Thuật toán Dijkstra cho kết quả sai khi đồ thị có?", "a": ["Cạnh trọng số âm", "Chu trình", "Cạnh có hướng", "Hơn 1000 đỉnh"], "why": "Dijkstra chốt đỉnh gần nhất ngay; cạnh âm có thể làm đường đã chốt ngắn lại. Dùng Bellman-Ford."},
+        {"q": "Một cây có n đỉnh thì có bao nhiêu cạnh?", "a": ["n − 1", "n", "n + 1", "2n"], "why": "Cây liên thông và không có chu trình: đúng n − 1 cạnh."},
+        {"q": "Bubble sort trong trường hợp xấu nhất có độ phức tạp?", "a": ["O(n²)", "O(n)", "O(log n)", "O(n log n)"], "why": "Hai vòng lặp lồng nhau, mỗi vòng tới n lần."},
+        {"q": "Quy hoạch động khác chia để trị ở điểm nào?", "a": ["Lưu lại kết quả các bài toán con chồng lấn", "Không bao giờ dùng đệ quy", "Luôn chọn phương án tốt nhất tại chỗ", "Chỉ chạy được trên mảng"], "why": "Bài toán con lặp lại được tính một lần rồi dùng lại. Chọn tốt nhất tại chỗ là tham lam."}
+      ]
+    },
+    {
+      "id": "laptrinh", "title": "Lập trình", "teacher": "Cô dạy Lập trình", "look": "Female_Adult_07",
+      "intro": "Mở máy chưa cần, cô hỏi miệng vài câu Python.",
+      "questions": [
+        {"q": "Trong Python, len([1, 2, 3]) trả về?", "a": ["3", "2", "6", "Báo lỗi"], "why": "len đếm số phần tử của danh sách."},
+        {"q": "Kết quả của 7 // 2 trong Python là?", "a": ["3", "3.5", "4", "1"], "why": "// là phép chia lấy phần nguyên. 7 / 2 mới ra 3.5."},
+        {"q": "Kết quả của 7 % 3 là?", "a": ["1", "2", "0", "2.33"], "why": "% lấy phần dư: 7 = 2·3 + 1."},
+        {"q": "Phần tử đầu tiên của mảng trong C và Python có chỉ số?", "a": ["0", "1", "−1", "Tùy trình biên dịch"], "why": "Cả hai đánh chỉ số từ 0; a[−1] trong Python là phần tử cuối."},
+        {"q": "Vòng lặp for i in range(1, 5) chạy bao nhiêu lần?", "a": ["4", "5", "6", "1"], "why": "range(1, 5) cho 1, 2, 3, 4: không lấy số 5."},
+        {"q": "Giá trị True trong Python có kiểu dữ liệu gì?", "a": ["bool", "int", "str", "None"], "why": "True và False là hai giá trị của kiểu bool."},
+        {"q": "Một hàm gọi lại chính nó được gọi là?", "a": ["Đệ quy", "Vòng lặp", "Con trỏ", "Lớp (class)"], "why": "Hàm đệ quy cần một điều kiện dừng để không gọi mãi."},
+        {"q": "Sau x = 5 rồi x += 3, x bằng bao nhiêu?", "a": ["8", "5", "3", "53"], "why": "x += 3 nghĩa là x = x + 3."}
+      ]
+    }
+  ]
+}

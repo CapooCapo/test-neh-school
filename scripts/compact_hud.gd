@@ -50,6 +50,9 @@ func meter(at: Vector2, amount: float, color: Color, width := 100.0) -> void:
 func _draw() -> void:
 	if world == null or world.survival.opening.playing:
 		return
+	# The school day has its own HUD (scripts/day/day_hud.gd).
+	if world.get("school_day") != null:
+		return
 	var p: CharacterBody3D = world.player
 	var width := get_viewport_rect().size.x
 	var height := get_viewport_rect().size.y

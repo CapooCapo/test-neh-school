@@ -114,6 +114,9 @@ var hits := 0
 var alert_clock := 0.0
 var showing_bar := false
 var lockers: Array[Node3D] = []
+# By day (school_day.gd) the same room and cameras stand, on and showing their feeds, with none of
+# the night's watching, power, server or cans.
+var day_mode := false
 
 func setup(chapter: Node, school: Node3D) -> void:
 	night = chapter
@@ -140,9 +143,30 @@ func setup(chapter: Node, school: Node3D) -> void:
 	watcher.name = "CameraRoomGuard"
 	watcher.caught.connect(func() -> void: night._fail(WATCHER + ": Ai đấy?! Đứng lại!"))
 
+# The school by day: the camera room as it is at night, the cameras running, nobody hunted.
+func setup_day(school: Node3D) -> void:
+	world = school
+	day_mode = true
+	name = "CameraSystem"
+	process_priority = 2
+	for info in CAMERAS:
+		var cam: Node3D = SecurityCamera.new()
+		world.add_child(cam)
+		cam.setup(info)
+		cameras.append(cam)
+	_make_over_room()
+	_build_screens()
+	_build_rack()
+	rack_item.set_available(false)
+	_build_snacks()
+	for i in range(screens.size()):
+		screen_text[i].text = ("%s · %s" % [cameras[i].label, cameras[i].place] if i == 1 else cameras[i].label) if i < cameras.size() else ""
+
 # --- State ---
 
 func live() -> bool:
+	if day_mode:
+		return true
 	return not night.state.server and not power_off()
 
 func power_off() -> bool:
@@ -206,6 +230,11 @@ func set_shown(shown: bool) -> void:
 # --- Each frame ---
 
 func _process(delta: float) -> void:
+	if day_mode:
+		for cam in cameras:
+			cam.tick(delta)
+		_tick_feed(delta)
+		return
 	if night.fail_clock >= 0.0 or night.ending.is_open() or not world.simulation_active():
 		return
 	var was_off := not live()
@@ -717,7 +746,7 @@ func _build_screens() -> void:
 	for screen in screens: screen_mats.append(screen.material_override)
 
 func _tick_feed(delta: float) -> void:
-	if feeds.is_empty() or night.state.server or not live():
+	if feeds.is_empty() or not live() or (not day_mode and night.state.server):
 		return
 	feed_clock -= delta
 	if feed_clock > 0.0 or world.player.global_position.distance_to(SEAT) > 16.0:

@@ -49,6 +49,10 @@ var picker: VBoxContainer
 var catch_button: Button
 var backing: ColorRect
 var listen_button: Button
+# Who can be played and the picker's heading: Góc Cờ's three by default; the school club
+# (scripts/day/club_chess.gd) passes its own.
+var roster: Dictionary = People.OPPONENTS
+var heading := "Góc Cờ"
 
 func setup(town: Node3D, owner_story: Node, board: Node3D) -> void:
 	world = town
@@ -117,16 +121,16 @@ func _button(text: String, press: Callable, parent: Control) -> Button:
 
 func _show_picker() -> void:
 	var head := _label(30, Color(1.0, 0.86, 0.5), picker)
-	head.text = "Góc Cờ"
+	head.text = heading
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for id in People.OPPONENTS:
-		var who: Dictionary = People.OPPONENTS[id]
+	for id in roster:
+		var who: Dictionary = roster[id]
 		var row := _button("%s · thắng %d$ · %d phút\n%s" % [who.name, who.pay, who.minutes, who.rule], start.bind(id), picker)
 		row.custom_minimum_size.y = 72
 	_button("Thôi · Esc", story.close, picker)
 
 func start(id: String) -> void:
-	foe = People.OPPONENTS[id].duplicate()
+	foe = roster[id].duplicate()
 	foe.id = id
 	picker.hide()
 	backing.show()

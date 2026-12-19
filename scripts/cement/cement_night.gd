@@ -143,6 +143,8 @@ func setup(school: Node3D) -> void:
 	cameras.setup(self, world)
 	# Chalk is Night 1's decoy; here the empty cans are.
 	world.player.chalk = 0
+	# Khéo léo from the days' part-time work makes for softer steps.
+	world.player.quiet_skill = int(preload("res://scripts/night_gear.gd").read().get("skill", 0))
 	ending = ChapterEnd.new()
 	world.get_node("HUD").get_child(0).add_child(ending)
 	ending.setup()

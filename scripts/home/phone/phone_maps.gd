@@ -159,6 +159,8 @@ func _bounds_of_roads() -> Rect2:
 	for road in plan.roads:
 		for p in road.path:
 			box = box.expand(p)
+	# The school's gate and the front of its grounds.
+	box = box.expand(SCHOOL_GROUNDS.position + Vector2(30, 70))
 	return box.grow(30.0)
 
 # ---- panel ----------------------------------------------------------------------------------
@@ -288,12 +290,23 @@ func refresh_places() -> void:
 		button.clip_text = true
 		button.custom_minimum_size = Vector2(118, 30)
 		place_buttons[String(place.id)] = button
+	# The school is not one of the town's lots, but it is where everyone goes: its gate.
+	var school := _button(SCHOOL_LABEL, place_grid, _pick_school)
+	school.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	school.clip_text = true
+	school.custom_minimum_size = Vector2(118, 30)
+	place_buttons["school"] = school
 	if destination >= 0:
 		_refresh()
 
 # Choosing a place both plans the trip on this map and asks the town to guide the player there.
 func _pick_place(id: String) -> void:
 	set_destination_place(id)
+	if destination >= 0:
+		destination_picked.emit(destination, destination_label)
+
+func _pick_school() -> void:
+	set_destination(graph.stop_near(SCHOOL_GATE, "Đường Đồng Muối"), SCHOOL_LABEL)
 	if destination >= 0:
 		destination_picked.emit(destination, destination_label)
 
@@ -642,9 +655,32 @@ func _slowness(kind: String) -> Color:
 	var heat := clampf((1.0 - factor) / 0.6, 0.0, 1.0)
 	return Color(1.0, 0.80, 0.34).lerp(Color(0.90, 0.22, 0.18), heat)
 
+# Trường THPT NEH east of the salt road's end (town_builder.gd _school): its grounds and name.
+const SCHOOL_GATE := Vector2(254, 26)
+const SCHOOL_GROUNDS := Rect2(262, -45, 78, 140)
+const SCHOOL_LABEL := "Trường THPT NEH"
+
+func _paint_school(map: MapView) -> void:
+	var corner: Vector2 = map.to_screen(SCHOOL_GROUNDS.position)
+	var far: Vector2 = map.to_screen(SCHOOL_GROUNDS.end)
+	var box := Rect2(corner, far - corner).abs()
+	map.draw_rect(box, Color(0.80, 0.88, 0.76))
+	map.draw_rect(box, Color(0.52, 0.62, 0.50), false, 1.5)
+	var gate: Vector2 = map.to_screen(Vector2(262, 26))
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size(SCHOOL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var at := gate + Vector2(6, -6)
+	if at.x + width > map.size.x - 4:
+		at.x = gate.x - width - 6
+	map.draw_circle(gate, 4.5, Color.WHITE)
+	map.draw_circle(gate, 3.2, Color(0.16, 0.36, 0.6))
+	map.draw_string_outline(font, at, SCHOOL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(1, 1, 1, 0.92))
+	map.draw_string(font, at, SCHOOL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.16, 0.36, 0.6))
+
 func paint(map: MapView) -> void:
 	var s := map.scale_factor()
 	map.draw_rect(Rect2(Vector2.ZERO, map.size), MAP_BACKDROP)
+	_paint_school(map)
 	for road in plan.roads:
 		var line := PackedVector2Array()
 		for p in road.path:

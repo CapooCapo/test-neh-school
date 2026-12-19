@@ -648,8 +648,10 @@ func _tick_lean(delta: float) -> void:
 func is_hidden() -> bool:
 	return is_instance_valid(hidden_spot)
 
+# Khéo léo (earned at part-time jobs, Ngày 2 onwards) softens every step, up to 30% at 10.
+var quiet_skill := 0
 func movement_noise(running: bool, quiet: bool) -> float:
-	return 2.0 if quiet else (18.0 if running else 6.0)
+	return (2.0 if quiet else (18.0 if running else 6.0)) * (1.0 - minf(0.3, quiet_skill * 0.03))
 
 func tick_survival(delta: float, wants_hold: bool, by_mic := false) -> void:
 	crank_kick = maxf(0.0, crank_kick - delta * 6.0)
