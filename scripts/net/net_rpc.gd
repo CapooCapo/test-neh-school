@@ -289,15 +289,18 @@ func _process(delta: float) -> void:
 	if _idle_clock > 0.0:
 		return
 	_idle_clock = 5.0
+	# Read the previous stamp BEFORE opening for write (WRITE truncates the file, which
+	# made every tick look empty and re-stamp now, so the idle timer never elapsed).
+	var previous := ""
+	if FileAccess.file_exists(_idle_path):
+		previous = FileAccess.get_file_as_string(_idle_path).strip_edges()
 	var f := FileAccess.open(_idle_path, FileAccess.WRITE)
 	if f != null:
 		var busy := peers.size() > 0 or not rooms.is_empty() or match_node != null
 		var content := "busy"
 		if not busy:
 			# First moment with nobody on: stamp the start of the idle window and keep it until busy again.
-			content = ""
-			if FileAccess.file_exists(_idle_path):
-				content = FileAccess.get_file_as_string(_idle_path).strip_edges()
+			content = previous
 			if content == "" or content == "busy" or not content.is_valid_int():
 				content = str(int(Time.get_unix_time_from_system()))
 		f.store_line(content)
