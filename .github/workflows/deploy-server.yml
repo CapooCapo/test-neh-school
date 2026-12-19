@@ -51,19 +51,24 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/server
-          # Godot needs the imported asset cache (.godot/imported) before exporting. On a
-          # fresh runner the first --import has been seen to only scan/register classes and
-          # skip the reimport stage, producing a tiny 12 MB PCK with missing .glb/.ctex
-          # resources (server crashes when loading the Night 1 world). Verify the cache and
-          # retry import until it is populated before exporting.
+          # Godot 4.7 aborts the whole headless reimport pass when it encounters the two
+          # .blend source files and Blender is not installed on the runner ("Blender path is
+          # invalid or not set..."), leaving .godot/imported almost empty and the exported
+          # PCK missing every imported .glb/.ctex (the server then SEGV's loading Night 1).
+          # The game only loads the exported arms_rig.glb at runtime, so park the .blend
+          # sources outside the project for the export step.
+          mkdir -p /tmp/neh-blend-skip
+          find assets -name '*.blend' -o -name '*.blend.import' | while read -r f; do
+            mkdir -p "/tmp/neh-blend-skip/$(dirname "$f")"
+            mv "$f" "/tmp/neh-blend-skip/$f"
+          done
           for i in 1 2 3; do
             godot --headless --path . --import
             COUNT=$(find .godot/imported -type f 2>/dev/null | wc -l)
             echo "import pass $i: $COUNT imported files"
-            if [ "$COUNT" -ge 100 ]; then break; fi
-            rm -rf .godot
+            if [ "$COUNT" -ge 1000 ]; then break; fi
           done
-          if [ "${COUNT:-0}" -lt 100 ]; then
+          if [ "${COUNT:-0}" -lt 1000 ]; then
             echo "asset import failed (imported files: ${COUNT:-0})" >&2
             exit 1
           fi
