@@ -43,7 +43,7 @@ chung** chạy trên một **máy chủ Godot headless (EC2)** — xem repo hạ
 - Terraform `game_server.tf` tạo 1 EC2 `t3.small` (x86_64, AL2023, 20 GB gp3) + Elastic IP `13.215.43.186` + security group mở UDP 7777 + IAM role SSM + bucket S3 `neh-school-game-artifacts-227281812960` chứa bản build.
 - `scripts/deploy_server.sh` (bên `neh-school-cloud`) đóng gói `build/server/`, đẩy lên S3 và qua **SSM** (không mở cổng SSH) chạy `neh-fetch.sh force` + `systemctl restart neh-server`.
 - Systemd `neh-server` chạy `NEH-School-Server.x86_64 --headless -- --server --port=7777`; service tự tải bản build từ S3 khi máy vừa bật.
-- Máy tự **tắt sau 15 phút không có ai kết nối** (`/var/lib/neh-server/idle` do server ghi, timer `neh-idle.timer`; `poweroff` → stop vì `InstanceInitiatedShutdownBehavior=stop`). Mở lại bằng `POST /api/server/wake` (cần JWT) — game tự gọi khi mở sảnh.
+- Máy tự **tắt sau 5 phút không có ai kết nối** (`/var/lib/neh-server/idle` do server ghi, timer `neh-idle.timer`; `poweroff` → stop vì `InstanceInitiatedShutdownBehavior=stop`). Mở lại bằng `POST /api/server/wake` (cần JWT, Lambda `api-server`) — game chỉ gọi khi người đầu tiên bấm tạo/tìm/vào phòng trong sảnh, rồi tự kết nối lại.
 - Mỗi máy chủ chạy **một trận cùng lúc** (phòng khác bấm Bắt đầu sẽ nhận thông báo "Máy chủ đang có trận khác"). Server nằm trong 1 process ~440 MB RAM, tải cảnh trường headless mất ~10–20 giây.
 - Đăng nhập server: client gửi access token Cognito; server gọi `GET {API}/api/me` để lấy tên + skin + đồ sở hữu. Không có khoá AWS nào trong game server.
 
