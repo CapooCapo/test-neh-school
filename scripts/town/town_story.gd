@@ -58,8 +58,8 @@ func setup(town: Node3D) -> void:
 			_stool(person.global_position, floor_y)
 			person.sit_on(STOOL_TOP)
 		world.add_interaction(person.global_position, "Nói chuyện với %s" % role.name, talk.bind(id))
-	world.add_interaction(Vector3(262, 0, 26), "Vào trường · Bắt đầu đêm", _gate)
 	gear = Gear.read()
+	world.add_interaction(Vector3(262, 0, 26), _gate_label(), _gate)
 	world.life.start_activities()
 	var curio: Dictionary = world.plan.place_lot("curio")
 	var keeper: Node3D = Person.new()
@@ -161,6 +161,10 @@ func playing() -> bool:
 	return not finished_day
 
 func objective() -> Dictionary:
+	if world.school_morning != null:
+		return world.school_morning.objective()
+	if world.school_evening != null:
+		return world.school_evening.objective()
 	if not gear.caro_won:
 		return {"text": "Gặp Bảy Rô ở Góc Cờ · Thắng một ván caro", "position": caro_table.global_position}
 	if muoi_gio.known() and not muoi_gio.done():
@@ -242,8 +246,22 @@ func on_hub_message(message: Dictionary) -> void:
 		muoi_gio.learn("soichi")
 
 func _gate() -> void:
+	if world.school_morning != null:
+		world.school_morning.enter_school()
+		return
+	if world.school_evening != null:
+		world.school_evening.at_gate()
+		return
 	if not gear.caro_won:
 		world.hud.show_hint(CaroPeople.GATE_HINT)
 		return
 	finished_day = true
 	world.enter_night()
+
+func _gate_label() -> String:
+	if world.get_tree().has_meta("school_day"):
+		return "Vào trường · Đi học"
+	if world.get_tree().has_meta("school_evening"):
+		# Until the evening meeting decides (school_evening.gd), the gate only gives a hint.
+		return {"later": "Cổng trường đã khóa", "tonight": "Vào trường cùng nhóm · Đêm 2"}.get(str(gear.get("night_plan", "")), "Cổng Trường NEH")
+	return "Vào trường · Bắt đầu đêm"

@@ -289,3 +289,9 @@ Cảnh `scenes/dream_meadow.tscn`, dựng trong `scripts/meadow/dream_meadow.gd`
 - Tác giả: The Quicksand Project Authors. Giấy phép: SIL Open Font License 1.1, bản gốc ở `assets/fonts/OFL-Quicksand.txt`.
 - SHA-256: `39c9b64223561f56aaff6062a6f04063c4fc86809ad6768722c06614d977e1cc`.
 - Dùng cho tiêu đề "DREAM SCHOOL" (độ đậm 700, vẽ vào SubViewport rồi cắt thành mảnh pha lê bằng `fractured_title.gdshader`) và chữ trong menu chính (600). Có đủ dấu tiếng Việt.
+
+## Ngày 2 · Ở trường (tự làm bằng Blender)
+
+- `assets/day/food_tray.glb` (khay cơm inox 5 ngăn: cơm, sườn, rau, canh, trứng) và `assets/day/comic_stack.glb` (chồng truyện tranh): dựng bằng script `tools/blender/make_day_assets.py` (Blender, không dùng tài nguyên ngoài), phát hành CC0 cùng dự án.
+- Căn-tin (A-108), phòng câu lạc bộ (A-206), hố nhảy xa và bàn thí nghiệm điện dựng bằng BoxMesh lúc chạy (`scripts/day/`), dùng lại `assets/kitchen/` (nồi, bếp ga, bát, đũa) và Kenney Furniture (`table`, `bench`, `bookcaseOpen`, `books`).
+- Tiếng trống trường dùng lại `assets/audio/school_bell.wav`.

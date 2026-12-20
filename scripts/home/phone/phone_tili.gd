@@ -33,6 +33,11 @@ var empty_note: Control
 var replies: VBoxContainer
 var input_hint: Label
 var typing_row: Control
+# The thread the reply chips answer (the last one written to): other chats do not show them.
+var replies_for := ""
+var last_from := ""
+# The sender of the last bubble drawn, so a run of messages shows the name and face once.
+var last_sender := ""
 
 func build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -309,13 +314,21 @@ func open_thread(id: String) -> void:
 		child.queue_free()
 	face_holder.add_child(Kit.avatar(thread.avatar, thread.initial, 38))
 	typing_row = null
+	last_sender = ""
 	for child in messages.get_children():
 		child.queue_free()
+	messages.add_child(_day_chip("Hôm nay"))
 	for entry in thread.log:
 		_add_bubble(entry, false)
 	scroller.scroll_to_end(false)
+	_sync_replies()
 	unread_changed.emit()
 	thread_opened.emit(id)
+
+func _sync_replies() -> void:
+	var here := replies_for.is_empty() or replies_for == open_id
+	replies.visible = here
+	input_hint.text = "Chọn câu trả lời" if here and replies.get_child_count() > 0 and not replies_for.is_empty() else "Tin nhắn"
 
 func viewing(id: String) -> bool:
 	return open_id == id and chat_page.visible and is_visible_in_tree()
@@ -327,6 +340,7 @@ func _to_bottom() -> void:
 func receive(id: String, text: String) -> bool:
 	var thread: Dictionary = threads[id]
 	var entry := {"text": text, "mine": false, "time": clock.call()}
+	last_from = id
 	thread.log.append(entry)
 	order.erase(id)
 	order.push_front(id)
@@ -358,24 +372,64 @@ func set_typing(on: bool) -> void:
 		messages.add_child(typing_row)
 		_to_bottom()
 
+func is_group(id: String) -> bool:
+	if not threads.has(id):
+		return false
+	var status: String = threads[id].status
+	return status.contains(",") or status.contains("thành viên")
+
 # Group chats write "Name: text"; the name moves into the bubble, coloured per sender.
 func _split_sender(entry: Dictionary) -> Array:
 	var text: String = entry.text
 	var colon := text.find(": ")
-	if entry.mine or open_id == "" or not threads[open_id].status.contains(",") or colon < 1 or colon > 14:
+	if entry.mine or not is_group(open_id) or colon < 1 or colon > 14:
 		return ["", text]
 	return [text.left(colon), text.substr(colon + 2)]
+
+static func sender_colour(sender: String) -> Color:
+	return SENDER_COLOURS[absi(sender.hash()) % SENDER_COLOURS.size()]
+
+# "Hôm nay" in a pill over the messages, as chat apps date their history.
+func _day_chip(text: String) -> CenterContainer:
+	var centre := CenterContainer.new()
+	var chip := PanelContainer.new()
+	var style := Kit.box(Color(0, 0, 0, 0.16), 10)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	chip.add_theme_stylebox_override("panel", style)
+	Kit.text(text, 12, Color.WHITE, chip, true)
+	centre.add_child(chip)
+	return centre
 
 func _bubble_row(entry: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END if entry.mine else BoxContainer.ALIGNMENT_BEGIN
 	row.add_theme_constant_override("separation", 6)
+	var parts := _split_sender(entry)
+	var sender: String = parts[0]
+	var who := "\u0001me" if entry.mine else (sender if not sender.is_empty() else "\u0001them")
+	var follows := who == last_sender
+	last_sender = who
+	# In a group each face sits beside the first of a run, like Telegram and WhatsApp.
+	if not entry.mine and is_group(open_id):
+		if follows or sender.is_empty():
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(28, 28)
+			row.add_child(gap)
+		else:
+			var face := Kit.avatar(sender_colour(sender), sender.left(1).to_upper(), 28)
+			face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			row.add_child(face)
 	var bubble := PanelContainer.new()
 	var style := Kit.box(MINE if entry.mine else THEIRS, 16)
-	if entry.mine:
-		style.corner_radius_bottom_right = 4
+	if follows:
+		pass
+	elif entry.mine:
+		style.corner_radius_top_right = 4
 	else:
-		style.corner_radius_bottom_left = 4
+		style.corner_radius_top_left = 4
 	style.content_margin_left = 11
 	style.content_margin_right = 11
 	style.content_margin_top = 6
@@ -387,9 +441,8 @@ func _bubble_row(entry: Dictionary) -> HBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	bubble.add_child(column)
-	var parts := _split_sender(entry)
-	if not parts[0].is_empty():
-		Kit.text(parts[0], 13, SENDER_COLOURS[absi(String(parts[0]).hash()) % SENDER_COLOURS.size()], column, true)
+	if not sender.is_empty() and not follows:
+		Kit.text(sender, 13, sender_colour(sender), column, true)
 	var words: String = parts[1]
 	var label := Kit.text(words, 15, Kit.INK, column)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -415,7 +468,7 @@ func _add_bubble(entry: Dictionary, animate: bool) -> void:
 # Answers sit where the keyboard would, as the chat app's quick-reply buttons.
 func offer_replies(options: Array) -> void:
 	clear_replies()
-	input_hint.text = "Chọn câu trả lời"
+	replies_for = last_from
 	for i in range(options.size()):
 		var button := Button.new()
 		button.text = options[i]
@@ -433,8 +486,11 @@ func offer_replies(options: Array) -> void:
 		button.add_theme_stylebox_override("focus", chip)
 		button.pressed.connect(func(): reply_chosen.emit(i))
 		replies.add_child(button)
+	_sync_replies()
 
 func clear_replies() -> void:
 	input_hint.text = "Tin nhắn"
+	replies_for = ""
+	replies.visible = true
 	for child in replies.get_children():
 		child.queue_free()

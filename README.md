@@ -25,6 +25,7 @@ Bản phát hành phải đóng gói bằng `tools/package_build.sh linux|window
 | Tỉnh giấc · 05:52 | `scenes/home.tscn` | Tỉnh dậy, điện thoại, cài Gaaglu (nếu người chơi đồng ý), ra phố |
 | Ngày 1 · Khu phố | `scenes/town.tscn` | Buổi sáng tự do: cờ vua, caro, tiệm không tên, mua đồ cho đêm |
 | Đêm 1 | `scenes/school_runtime.tscn` | Cả nhóm bốn người trốn bác bảo vệ tới 06:00, bị bắt thì chờ đồng đội cứu |
+| Ngày 2 · Ở trường | `scenes/town.tscn` → `scenes/school_runtime.tscn` | 06:30 từ nhà đi học, 4 tiết trắc nghiệm, giải lao, nghỉ trưa (1 hoạt động chính + 1 ngắn), CLB buổi chiều, xe buýt về thị trấn, làm thêm (có việc phụ), 20:30 họp nhóm rồi vào Đêm 2 |
 
 Chi tiết từng đêm ở [docs/PROGRESSION.md](docs/PROGRESSION.md), khu phố ở [docs/TOWN.md](docs/TOWN.md), điện thoại ở [docs/PHONE.md](docs/PHONE.md).
 
@@ -74,6 +75,7 @@ Khu A là khối chữ U ba tầng quanh sân trong có đài phun, khu B ở ph
 | Người chơi, túi đồ | `scripts/player.gd`, `held_item.gd`, `compact_hud.gd` |
 | Nhà và điện thoại | `scripts/home/`, `scripts/home/phone/` |
 | Khu phố | `scripts/town/`, `scripts/chess/`, `scripts/caro/` |
+| Ngày 2 ở trường | `scripts/day/` (`school_day.gd` điều phối, `school_life.gd` học sinh khắp trường), `data/school_day.json`, `data/class_questions.json` |
 | Liên kết với web | `scripts/arg_bridge.gd` |
 | Chơi mạng & Cửa hàng trực tuyến | `scripts/online/*`, `scripts/net/*` ([ONLINE](docs/ONLINE.md)) |
 
@@ -88,6 +90,9 @@ godot --headless --path . --script tools/validate_hunter.gd
 godot --headless --path . --script tools/validate_bar_logic.gd
 godot --headless --path . --fixed-fps 60 --script tools/validate_bartender.gd
 godot --headless --path . --script tools/validate_home.gd
+godot --headless --path . --fixed-fps 60 --script tools/validate_school_day.gd
+godot --headless --path . --fixed-fps 60 --script tools/validate_school_evening.gd
+godot --headless --path . --fixed-fps 60 --script tools/validate_job_events.gd
 godot --path . --script tools/validate_phone.gd --resolution 1600x900
 godot --headless --path . --script tools/validate_cloud.gd       # cần mạng: cloud AWS thật (docs/ONLINE.md)
 godot --headless --path . --script tools/validate_online_play.gd # sảnh + Đêm 1 chơi chung, 2 client headless + máy chủ (docs/ONLINE.md)

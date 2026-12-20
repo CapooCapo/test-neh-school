@@ -337,7 +337,7 @@ func unlock() -> void:
 		lock_page.hide()
 		_set_tint(app == "home")
 		# A message that came while the phone was away waits on the home screen.
-		if not pending.is_empty() and raised:
+		if not pending.is_empty() and raised and not tili.viewing(pending.id):
 			go_home()
 			_notify(pending.id, pending.title, pending.text, true)
 			pending = {})
@@ -539,7 +539,9 @@ func open_thread(id: String) -> void:
 func _on_thread_opened(id: String) -> void:
 	if notice_id == id:
 		_hide_notice()
-	pending.erase(id)
+	# The waiting notification is read once its chat is open.
+	if pending.get("id", "") == id:
+		pending = {}
 	thread_opened.emit(id)
 
 func add_thread(id: String, title: String, status: String, avatar: Color, initial: String) -> void:
