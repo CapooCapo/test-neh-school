@@ -87,8 +87,25 @@ jobs:
           BUCKET=$(aws ssm get-parameter --name /neh-school/game-artifacts-bucket --query Parameter.Value --output text)
           tar -czf /tmp/neh-server.tar.gz -C build/server .
           aws s3 cp --only-show-errors /tmp/neh-server.tar.gz "s3://${BUCKET}/server/neh-server.tar.gz"
-          INSTANCE=$(aws ec2 describe-instances             --filters Name=tag:neh-role,Values=game-server Name=instance-state-name,Values=pending,running,stopping,stopped             --query 'Reservations[].Instances[].InstanceId' --output text | awk '{print $1}')
-          if [ -z "$INSTANCE" ]; then echo "no game server instance found" >&2; exit 1; fi
+          find_instance() {
+            aws ec2 describe-instances \
+              --filters Name=tag:neh-role,Values=game-server Name=instance-state-name,Values=pending,running,stopping,stopped \
+              --query 'Reservations[].Instances[].InstanceId' --output text | awk '{print $1}'
+          }
+          INSTANCE=$(find_instance)
+          if [ -z "$INSTANCE" ]; then
+            # Scale-to-zero: the game server may not exist while nobody plays. Ask the wake
+            # Lambda to launch one from the launch template, then wait for it to appear.
+            aws lambda invoke --function-name neh-school-api-server \
+              --payload '{"requestContext":{"http":{"method":"POST"}}}' \
+              --cli-binary-format raw-in-base64-out /tmp/neh-wake.json >/dev/null
+            for i in $(seq 1 30); do
+              sleep 4
+              INSTANCE=$(find_instance)
+              [ -n "$INSTANCE" ] && break
+            done
+          fi
+          if [ -z "$INSTANCE" ]; then echo "no game server instance launched" >&2; exit 1; fi
           STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE" --query 'Reservations[0].Instances[0].State.Name' --output text)
           if [ "$STATE" != "running" ]; then
             aws ec2 start-instances --instance-ids "$INSTANCE"
