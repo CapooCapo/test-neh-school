@@ -19,7 +19,7 @@ var hud: Control
 var story: Node
 var interactions: Array = []
 var diners: Node                # people at the street's tables (town_diners.gd)
-# The quest line the compass, the goal line, the paper map and the road ribbon follow: "story", "job"
+# The quest line the compass, the goal line, the paper map and the docked phone follow: "story", "job"
 # (the courier work) or "nav" (a place picked on the phone's map).
 var tracked := "story"
 var nav := {}                 # {node, label, position} of the place being guided to
@@ -237,17 +237,17 @@ func enter_night() -> void:
 	phone.lower()
 	player.enabled = false
 	hud.banner.modulate.a = 0.0
-	hud.banner.text = "ĐÊM 1\n22:30"
+	hud.banner.text = "22:30\nTRƯỜNG NEH"
 	var tween := create_tween()
 	tween.tween_property(hud.fade, "modulate:a", 1.0, 1.0)
 	tween.parallel().tween_property(hud.banner, "modulate:a", 1.0, 1.0)
 	await tween.finished
 	await get_tree().create_timer(1.2).timeout
-	get_tree().set_meta("night_one", true)
+	get_tree().set_meta("cement_night", true)
 	get_tree().change_scene_to_file("res://scenes/school_runtime.tscn")
 
-# A shift of part-time work is over: a little more khéo léo, and now and then something overheard
-# about the principal or the school's past (data/school_day.json "rumors", each heard once).
+# A shift of part-time work is over: now and then something overheard about the principal or the
+# school's past (data/school_day.json "rumors", each heard once).
 const RUMOR_CHANCE := 0.5
 func job_done(kind: String) -> void:
 	var gear: Dictionary = story.gear
@@ -255,8 +255,7 @@ func job_done(kind: String) -> void:
 	var flags: Dictionary = gear.get("flags", {})
 	flags["delivery_completed" if kind == "ship" else "bartending_completed"] = true
 	gear.flags = flags
-	gear.skill = int(gear.get("skill", 0)) + 1
-	var line := "+1 khéo léo (%d)" % gear.skill
+	var line := ""
 	if randf() < RUMOR_CHANCE or gear.get("rumors", []).is_empty():
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/school_day.json"))
 		var heard: Array = gear.get("rumors", [])
@@ -264,10 +263,11 @@ func job_done(kind: String) -> void:
 			if entry.where == "job" and not heard.has(entry.id):
 				heard.append(entry.id)
 				gear.rumors = heard
-				line += " · Nghe lỏm: " + entry.text
+				line = "Nghe lỏm: " + entry.text
 				break
 	story.pay(0)
-	hud.show_hint(line, 9.0)
+	if line != "":
+		hud.show_hint(line, 9.0)
 	if job_events != null:
 		job_events.offer(kind)
 
@@ -288,6 +288,10 @@ func spend(amount: int) -> void:
 		enter_night()
 
 # Tab: take the phone out or put it away. Nobody reads a phone at full throttle.
+# The phone lies small in the corner with its map while there is a way to follow (home_phone.gd dock).
+func wants_dock() -> bool:
+	return guide.active() and player.enabled and not hud.map_open and not ending and not story.talking_now()
+
 func toggle_phone() -> void:
 	if ending or story.talking_now():
 		return
@@ -331,7 +335,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _process(delta: float) -> void:
-	if story == null or player == null or ending:
+	if story == null or player == null:
+		return
+	phone.dock(wants_dock())
+	if ending:
 		return
 	if player.enabled and player.velocity.length() > 0.1:
 		idle_clock += delta
@@ -348,7 +355,7 @@ func _process(delta: float) -> void:
 	hud.goal.text = goal.text if lines.size() < 2 else "%s · T: đổi sang %s\n%s" % [line.title, lines[(at + 1) % lines.size()].title, goal.text]
 	_tick_route(delta)
 	phone.clock_label.text = clock_text()
-	hud.clock.text = "%s · %s · %d$ · khéo léo %d" % [sky.PHASES[sky.phase].title, clock_text(), story.gear.money, int(story.gear.get("skill", 0))]
+	hud.clock.text = "%s · %s · %d$" % [sky.PHASES[sky.phase].title, clock_text(), story.gear.money]
 	hud.targets = [{"position": goal.position, "label": "", "color": Color(1.0, 0.82, 0.24), "distance": true}]
 	if not player.riding() and player.global_position.distance_to(player.bike.global_position) > 12.0:
 		hud.targets.append({"position": player.bike.global_position, "label": "Xe", "color": Color(0.70, 0.86, 1.0), "low": true})
@@ -367,7 +374,7 @@ func quest_lines() -> Array:
 	if job_events != null and job_events.wants_goal():
 		lines.append({"id": "side", "title": "Việc phụ", "goal": job_events.objective()})
 	if not nav.is_empty():
-		lines.append({"id": "nav", "title": "Dẫn đường", "goal": {"text": "Tới %s\n%s" % [nav.label, guide.text], "position": nav.position}})
+		lines.append({"id": "nav", "title": "Dẫn đường", "goal": {"text": "Tới %s" % nav.label, "position": nav.position}})
 	var present := {}
 	for line in lines:
 		present[line.id] = true
@@ -408,20 +415,20 @@ func clear_nav() -> void:
 	if tracked != "job":
 		guide.clear()
 
-# Keeps the ribbon and the text of the followed line fresh; the courier job tends its own.
+# Keeps the route of the followed line fresh; the courier job tends its own.
 func _tick_route(delta: float) -> void:
 	_route_clock -= delta
 	if _route_clock > 0.0:
 		return
 	_route_clock = 0.4
 	if tracked == "nav" and not nav.is_empty():
-		guide.follow(nav.node)
+		guide.follow(nav.node, nav.label)
 		if guide.arrived:
 			var label: String = nav.label
 			clear_nav()
 			hud.show_hint("Đã tới %s" % label, 4.0)
 	elif tracked == "bar":
-		guide.follow(road_graph.place_node("cafe"))
+		guide.follow(road_graph.place_node("cafe"), bar.SHORT)
 	elif tracked == "story":
 		guide.clear()
 

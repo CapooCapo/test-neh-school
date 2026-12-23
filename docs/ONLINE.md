@@ -2,7 +2,7 @@
 
 Hai mục **Chơi mạng** và **Cửa hàng** ở menu chính nối tới hệ thống online thật trên AWS:
 tài khoản/ví/tiến trình/skin đi qua backend serverless (Cognito + API Gateway HTTP/WS + Lambda +
-DynamoDB + Step Functions + EventBridge + S3/CloudFront + WAF), còn **sảnh chờ và màn Đêm 1 chơi
+DynamoDB + Step Functions + EventBridge + S3/CloudFront + WAF), còn **sảnh chờ và màn chơi
 chung** chạy trên một **máy chủ Godot headless (EC2)** — xem repo hạ tầng
 [`Hazhaz1412/neh-school-cloud`](https://github.com/Hazhaz1412/neh-school-cloud).
 
@@ -16,27 +16,32 @@ chung** chạy trên một **máy chủ Godot headless (EC2)** — xem repo hạ
 | Mục | File | Việc nó làm |
 | --- | --- | --- |
 | Tài khoản + tiệm | `scripts/online/neh_cloud.gd` | Tự tạo tài khoản khách (`hocsinh_xxxxx`) rồi đăng nhập Cognito, gọi API (ví, tiệm, mua qua Step Functions, lưu mây, xếp hạng, đổi tên, mặc skin), mở WebSocket. Không nối được thì mọi lời gọi trả lỗi êm, game vẫn chơi offline bình thường. |
-| Giao diện online | `scripts/online/online_panel.gd` | Một thẻ toàn màn hình: **ĐÊM 1 · SẢNH CHỜ** (tạo phòng, tìm phòng, vào bằng mã, copy mã, sẵn sàng, bắt đầu, chat phòng, đổi tên, xem trước nhân vật 3D) và **Cửa hàng** (đồ + danh mục skin, mua, mặc). |
-| Sảnh + trận mạng | `scripts/net/net_client.gd`, `net_rpc.gd`, `server_boot.gd`, `server_match.gd`, `net_puppet.gd`, `online_play.gd`, `net_avatar.gd` | Client ENet tới máy chủ game; server giữ phòng, xác thực token bằng `/api/me`, chạy mô phỏng Đêm 1 và gửi trạng thái; client gửi vị trí/trạng thái và vẽ bác bảo vệ + đồng đội từ snapshot. |
+| Giao diện online | `scripts/online/online_panel.gd` | Một thẻ toàn màn hình: **CHƠI MẠNG · SẢNH CHỜ** (tạo phòng, tìm phòng, vào bằng mã, copy mã, sẵn sàng, bắt đầu, chat phòng, đổi tên, xem trước nhân vật 3D) và **Cửa hàng** (đồ + danh mục skin, mua, mặc). |
+| Sảnh + trận mạng | `scripts/net/net_client.gd`, `net_rpc.gd`, `server_boot.gd`, `server_match.gd`, `net_puppet.gd`, `online_play.gd`, `net_avatar.gd` | Client ENet tới máy chủ game; server giữ phòng, xác thực token bằng `/api/me`, chạy mô phỏng trận và gửi trạng thái; client gửi vị trí/trạng thái và vẽ bác bảo vệ + đồng đội từ snapshot. |
 | Nhân vật/skin | `scripts/online/skins.gd` | 7 trang phục: mặc định miễn phí + 6 món mua ở tiệm (120–240$), mỗi món map sang một nhân vật Rocketbox và hiện trong sảnh, dưới tên người chơi trong trận. |
-| Vào màn | `scripts/main_menu.gd` | "Chơi mạng" → sảnh chờ; "Cửa hàng" → tiệm; trong Chọn chương cũng có "Chơi mạng · Đêm 1 (sảnh chờ)". |
-| Trong màn Đêm 1 | `scripts/world.gd`, `hunt_team.gd`, `hunt_director.gd`, `survival_director.gd` | Chế độ `online` server/client: server dựng cảnh trường thật ở chế độ headless và dùng lại nguyên luật của `hunt_team`/`guard_hunter`; client điều khiển nhân vật bình thường, bác bảo vệ và đồng đội là hình ảnh do server dẫn. |
+| Vào màn | `scripts/main_menu.gd` | "Chơi mạng" → sảnh chờ; "Cửa hàng" → tiệm; trong Chọn chương cũng có "Chơi mạng (sảnh chờ)". |
+| Trong trận | `scripts/world.gd`, `hunt_team.gd`, `hunt_director.gd`, `survival_director.gd` | Chế độ `online` server/client: server dựng cảnh trường thật ở chế độ headless và dùng lại nguyên luật của `hunt_team`/`guard_hunter`; client điều khiển nhân vật bình thường, bác bảo vệ và đồng đội là hình ảnh do server dẫn. |
 
 ## Chơi thế nào
 
-1. Menu chính → **Chơi mạng** (hoặc Chọn chương → *Chơi mạng · Đêm 1*). Game đăng nhập bằng tài khoản khách Cognito, hỏi `GET /api/server`; nếu máy EC2 đang tắt thì gọi `POST /api/server/wake` (cần khoảng 15–40 giây để máy khởi động lại) rồi tự kết nối lại.
+1. Menu chính → **Chơi mạng** (hoặc Chọn chương → *Chơi mạng (sảnh chờ)*). Game đăng nhập bằng tài khoản khách Cognito, hỏi `GET /api/server`; nếu máy EC2 đang tắt thì gọi `POST /api/server/wake` (cần khoảng 15–40 giây để máy khởi động lại) rồi tự kết nối lại.
 2. Trong **sảnh chờ**: bấm **TẠO PHÒNG MỚI** → nhận mã 4 ký tự, gửi mã cho bạn; bạn bấm **VÀO BẰNG MÃ** hoặc **TÌM PHÒNG**. Tối đa 4 người/phòng (server cho tới 8).
-3. Cả phòng bấm **SẴN SÀNG**, chủ phòng bấm **BẮT ĐẦU ĐÊM 1**. Mọi người cùng vào `scenes/school_runtime.tscn` chế độ online.
-4. Trong Đêm 1: điều khiển như chơi đơn. **Bác bảo vệ là thật trên server** — thấy tiếng động/đèn pin/người là đuổi, tóm, lôi vào phòng giam 101/108/1101/1105. Bị tóm: bấm A/D luân phiên để vùng thoát; bị nhốt: đồng đội đứng ngoài cửa giữ **E** 3 giây để mở khóa. Trụ tới 06:00 để thắng; cả nhóm bị bắt cùng lúc là thua.
-5. Server gửi trạng thái 10 lần/giây (vị trí/hướng/animation bác bảo vệ; vị trí/trạng thái/mạng/jail/kháng cự của từng người; đồng hồ đêm). Client gửi 15 lần/giây vị trí/trạng thái của mình; tiếng bước chân, tiếng động, phím kháng cự gửi thành sự kiện ENet.
+3. Cả phòng bấm **SẴN SÀNG**, chủ phòng bấm **BẮT ĐẦU**. Mọi người cùng vào `scenes/school_runtime.tscn` chế độ online.
+4. Trong trận: điều khiển như chơi đơn. **Bác bảo vệ là thật trên server** — thấy tiếng động/đèn pin/người là đuổi, tóm, lôi vào phòng giam 101/108/1101/1105. Bị tóm: bấm A/D luân phiên để vùng thoát; bị nhốt: đồng đội đứng ngoài cửa giữ **E** 3 giây để mở khóa. Trụ tới 06:00 để thắng; cả nhóm bị bắt cùng lúc là thua.
+5. Server và client gửi trạng thái cho nhau 20 lần/giây. Những gì được đồng bộ:
+   - **Bác bảo vệ:** vị trí, hướng, animation, đang làm gì và đang đuổi ai. Client tự phát tiếng chân, còi, tiếng lục tủ và nhịp tim theo đó.
+   - **Người chơi:** vị trí, trạng thái, mạng, thanh vùng vẫy, đèn pin, và đang trốn ở chỗ nào. Bác lục tủ trên server lôi được người trốn ra nếu họ không nín thở; chỗ có người trốn thì người khác không chui vào được.
+   - **Trường:** cửa mở/đóng (một bit mỗi cửa), đồ nhặt được (một bit mỗi món), chuông báo động, đồng hồ, tiến độ mở khóa phòng giam.
+   - Tiếng động, mở cửa, nhặt đồ và phím vùng vẫy gửi thành sự kiện riêng. Server kiểm tra lại: cửa phải ở gần, A/D phải luân phiên, tiếng động có giới hạn bán kính.
+   - Lúc bị lôi đi hoặc vừa bị nhốt, vị trí do server quyết định. Mất kết nối thì hiện màn báo và quay về sảnh.
 
 ## Cửa hàng & skin
 
-- `GET /api/shop` trả 18 món: 12 đồ dùng trong Đêm 1 (kinds battery/medicine/…, đã seed) và 6 **skin** (`kind: "skin"`): `skin-hoc-tro` 120$, `skin-lop-truong` 140$, `skin-phong-vien` 160$, `skin-giao-vien` 200$, `skin-thay-giao` 200$, `skin-tham-tu` 240$. Mặc định `skin-mac-dinh` miễn phí.
+- `GET /api/shop` trả 18 món: 12 đồ dùng trong trận (kinds battery/medicine/…, đã seed) và 6 **skin** (`kind: "skin"`): `skin-hoc-tro` 120$, `skin-lop-truong` 140$, `skin-phong-vien` 160$, `skin-giao-vien` 200$, `skin-thay-giao` 200$, `skin-tham-tu` 240$. Mặc định `skin-mac-dinh` miễn phí.
 - Mua: `POST /api/shop/buy` → Step Functions `neh-checkout` (giữ kho → trừ tiền → cấp đồ → COMPLETED/FAILED). Tiền lấy từ ví trong DynamoDB `neh-players` (khởi đầu 300$).
 - Mặc: `POST /api/me/equip {itemId}` — chỉ món `kind: "skin"` và phải có trong `neh-inventory` (trừ mặc định). Trạng thái lưu ở `players.equippedSkin`, `GET /api/me` trả về.
 - Đổi tên: `POST /api/me/profile {name}` (2–24 ký tự) → tên hiện trong sảnh, trên đầu nhân vật với đồng đội.
-- Skin đang mặc hiện trên nhân vật 3D ở sảnh/cửa hàng (góc phải) và trên avatar của bạn trong mắt đồng đội Đêm 1.
+- Skin đang mặc hiện trên nhân vật 3D ở sảnh/cửa hàng (góc phải) và trên avatar của bạn trong mắt đồng đội trong trận.
 
 ## Máy chủ game (EC2)
 
@@ -54,12 +59,17 @@ chung** chạy trên một **máy chủ Godot headless (EC2)** — xem repo hạ
 godot --headless --path . --script tools/validate_cloud.gd
 
 # 2. Hai client Godot headless thật + máy chủ game headless: sảnh (tạo/vào bằng mã/sẵn sàng/bắt đầu),
-#    vào Đêm 1, đồng bộ vị trí + bác bảo vệ + đồng hồ, bị bắt → nhốt → đồng đội cứu
+#    vào trận, đồng bộ vị trí + bác bảo vệ + đồng hồ, bị bắt → nhốt → đồng đội cứu
 godot --headless --path . --script tools/validate_online_play.gd
 #    Kiểm tra với máy chủ EC2 thật:
 NEH_ONLINE_HOST=13.215.43.186 NEH_ONLINE_PORT=7777 godot --headless --path . --script tools/validate_online_play.gd
 
-# 3. Chụp ảnh giao diện (cần display): docs/online-shop.png, online-shop-skins.png, online-lobby.png, online-room.png
+# 3. Chỉ chạy trên máy, không đụng AWS: phía server, phía client, và một trận thật qua ENet
+godot --headless --path . --fixed-fps 60 --script tools/validate_online_server.gd
+godot --headless --path . --fixed-fps 60 --script tools/validate_online_client.gd
+godot --headless --path . --script tools/validate_online_local.gd
+
+# 4. Chụp ảnh giao diện (cần display): docs/online-shop.png, online-shop-skins.png, online-lobby.png, online-room.png
 DISPLAY=:0 godot --path . --script tools/capture_online.gd --resolution 1600x900
 ```
 

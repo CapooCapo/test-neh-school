@@ -8,21 +8,25 @@ extends Node
 #   runtime; the map is untouched). A second guard sits at the screens with his back to the door.
 #   Behind him, his tea table of empty beer cans and late-night snacks between two sofas, and the
 #   steel lockers to hide in.
-# - Two ways to blind them:
-#   1. the main switch in the equipment store (room 990): the power is back after 15 game minutes;
+# - One at a time, for a while: the cable in the box by each camera (camera_cables.gd).
+# - Two ways to blind them all:
+#   1. the main switch in the equipment store (room 990): the whole school goes dark and both guards
+#      leave their places for it, the watcher to mend it, the other to look round. The power is back
+#      once he has mended it, later still if the fuse was taken. He locks the box after CUTS_MAX;
 #   2. the server rack beside his desk, hacked (hold E) or smashed with the axe: for good. He sits
-#      too close to it, so first he has to be drawn away: a can thrown somewhere he will hear it
-#      land, or the alarm clock in the library (A-105) set to ring.
+#      too close to it, so first he has to be drawn away: a can or chalk thrown somewhere he will
+#      hear it land.
 #   Either way he swears at the system ("Chết tiệt cái hệ thống ngu ngốc!").
 const SecurityCamera := preload("res://scripts/cement/security_camera.gd")
 const Item := preload("res://scripts/cement/cement_item.gd")
 const HidingSpot := preload("res://scripts/hiding_spot.gd")
 const Guard := preload("res://scripts/security_guard.gd")
 const CementGuardScript := preload("res://scripts/cement/cement_guard.gd")
+const Cables := preload("res://scripts/cement/camera_cables.gd")
 const SecurityRoom := preload("res://scripts/cement/security_room.gd")
 # A player's noise this loud (running, landing, a vault) gets him out of his chair to look.
 const LOUD := 10.0
-# His side of the school: the west wing on the ground floor, the library with the alarm clock in it.
+# His side of the school: the west wing on the ground floor, the library.
 const WING := Rect2(-38.0, 8.0, 16.0, 48.0)
 # Cameras hang this far above their floor.
 const CAM_HEIGHT := 2.75
@@ -46,11 +50,23 @@ const SOFA_GAP := 1.45
 # Steel lockers on the south wall, each one big enough to stand in.
 const LOCKERS := [Vector3(-28.6, F1, 55.45), Vector3(-27.6, F1, 55.45), Vector3(-26.6, F1, 55.45)]
 const BREAKER := Vector3(-42.6, 1.45, -58.84)
-const CLOCK_DESK := Vector2(-29.0, 17.0)
-const POWER_MINUTES := 15.0
+# The main switch: where he stands to mend it, the store's door on the way, the real seconds it takes
+# him with the fuse in place and without, and how often it can be cut in one night.
+const REPAIR_STAND := Vector3(-42.6, F1, -57.9)
+const STORE_DOOR := Vector3(-45.0, F1, -45.5)
+const STORE_NUMBER := 990
+const REPAIR_SECONDS := 15.0
+const REPAIR_NO_FUSE_SECONDS := 45.0
+const CUTS_MAX := 2
+# The glow of the ceiling tubes and garden lamps (tools/build_map.gd), by which their glass is found
+# in the runtime scene.
+const LAMP_GLOWS := [Color(0.6, 0.82, 0.78), Color(0.91, 0.59, 0.26)]
+# Should he never get there, the power comes back by itself.
+const OUTAGE_LIMIT := 180.0
+# Where the patrolling guard looks round meanwhile.
+const STORE_LOOKS := [Vector3(-47.0, F1, -44.4), Vector3(-42.6, F1, -53.0)]
 const HACK_SECONDS := 5.0
 const SMASH_HITS := 3
-const ALARM_DELAY := 10.0
 # Seconds a camera must have someone before it counts, and between two calls on the radio.
 const SEEN_SECONDS := 0.5
 const ALERT_GAP := 12.0
@@ -83,19 +99,23 @@ enum Watcher { SEATED, AWAY }
 var night: Node
 var world: Node3D
 var cameras: Array = []
+# The cable box by each camera; none by day.
+var cables: Node3D
 var watcher: Guard
 var watcher_state := Watcher.SEATED
 # He comes back to a dead system: he swears when he sees it.
 var curse_pending := false
+# Seconds since the power went, and whether he is at the box mending it.
+var outage := 0.0
+var mending := false
+# Lamp glass -> its own material_override, put back with the power.
+var lamp_glass := {}
+var dead_glass: StandardMaterial3D
 var rack: Node3D
 var rack_lights: Array[MeshInstance3D] = []
 var rack_item: Node3D
 var breaker: Node3D
 var breaker_lever: Node3D
-var clock_item: Node3D
-var alarm_sound: AudioStreamPlayer3D
-var alarm_clock := -1.0
-var ringing := false
 var can_items := {}
 var thrown: Array[Node3D] = []
 var screens: Array[MeshInstance3D] = []
@@ -134,7 +154,9 @@ func setup(chapter: Node, school: Node3D) -> void:
 	_build_rack()
 	_build_snacks()
 	_build_breaker()
-	_build_alarm_clock()
+	cables = Cables.new()
+	cables.setup(self)
+	_find_lamp_glass()
 	for info in CANS:
 		_build_can(info)
 	watcher = Guard.new()
@@ -153,6 +175,8 @@ func setup_day(school: Node3D) -> void:
 		var cam: Node3D = SecurityCamera.new()
 		world.add_child(cam)
 		cam.setup(info)
+		# The red cone only shows the player what a camera sees at night; by day only the LED is on.
+		cam.beam.visible = false
 		cameras.append(cam)
 	_make_over_room()
 	_build_screens()
@@ -170,7 +194,7 @@ func live() -> bool:
 	return not night.state.server and not power_off()
 
 func power_off() -> bool:
-	return night.state.power_until > night.minute()
+	return night.state.power_out
 
 func watched() -> bool:
 	return live() and watcher_state == Watcher.SEATED and watcher.visible
@@ -181,9 +205,6 @@ func reset(state: Dictionary) -> void:
 	hack = 0.0
 	hits = 0
 	_show_bar(-1.0)
-	_stop_alarm()
-	alarm_clock = -1.0
-	clock_item.prompt = "E / Hẹn giờ đồng hồ báo thức (%d giây)" % roundi(ALARM_DELAY)
 	for can in thrown:
 		if is_instance_valid(can): can.queue_free()
 	thrown.clear()
@@ -191,8 +212,11 @@ func reset(state: Dictionary) -> void:
 		can_items[id].set_available(not state.cans_taken.has(id))
 	_sync_cans(state.cans)
 	curse_pending = false
+	cables.reset()
 	_apply_power()
 	sit()
+	if power_off():
+		_send_repair()
 
 func _sync_cans(count: int) -> void:
 	var p: CharacterBody3D = world.player
@@ -205,17 +229,27 @@ func _sync_cans(count: int) -> void:
 
 # Cameras, screens and the rack lit or dark for the way things are now.
 func _apply_power() -> void:
-	var on := live()
-	for cam in cameras:
-		cam.set_live(on)
 	var dead: bool = night.state.server
 	for light in rack_lights:
 		light.visible = not dead and not power_off()
 	breaker_lever.rotation.x = -0.9 if power_off() else 0.9
-	breaker.prompt = "Cầu dao đang ngắt · có điện lại sau ~%d phút" % maxi(1, ceili(night.state.power_until - night.minute())) if power_off() else "E / Gạt cầu dao tổng"
+	breaker.prompt = _breaker_prompt()
+	world.progression.blackout = power_off()
+	world._update_light_budget()
+	for glass in lamp_glass:
+		glass.material_override = dead_glass if power_off() else lamp_glass[glass]
+	world.get_node("SaveRoomLamp").visible = not power_off()
+	night.computer.set_power(not power_off())
 	rack_item.set_available(not dead)
 	screen_glow.visible = not power_off()
+	apply_cameras()
+
+# Each camera and its screen: dark without power, no picture without the server or its own cable.
+func apply_cameras() -> void:
+	for cam in cameras:
+		cam.set_live(live() and not cables.is_out(cam.label))
 	for i in range(screens.size()):
+		var dead: bool = night.state.server or i < cameras.size() and cables.is_out(cameras[i].label)
 		screens[i].visible = not power_off()
 		screen_text[i].visible = not power_off()
 		var cam_name: String = "%s · %s" % [cameras[i].label, cameras[i].place] if i == 1 else cameras[i].label
@@ -237,31 +271,29 @@ func _process(delta: float) -> void:
 		return
 	if night.fail_clock >= 0.0 or night.ending.is_open() or not world.simulation_active():
 		return
-	var was_off := not live()
-	if night.state.power_until >= 0.0 and not power_off():
-		night.state.power_until = -1.0
-		_apply_power()
-		if not night.state.server:
-			world.progression.subtitle(WATCHER, "Có điện lại rồi. Camera chạy lại rồi.", 2.6)
-			night.hud.show_tip("Đã có điện lại · camera hoạt động trở lại", 4.0)
-	elif not was_off and power_off():
-		_apply_power()
+	if power_off():
+		outage += delta
+		if outage >= OUTAGE_LIMIT:
+			_restore_power()
 	for cam in cameras:
 		cam.tick(delta)
 	_tick_watcher()
 	_tick_notice()
 	_tick_cameras(delta)
 	_tick_hack(delta)
-	_tick_alarm(delta)
+	cables.tick(delta)
 	_tick_feed(delta)
 	night.hud.show_cameras(status_text(), status_color())
 
 func status_text() -> String:
+	if power_off(): return "○ Trường mất điện · bảo vệ đang %s" % ("sửa cầu dao" if mending else "tới cầu dao để sửa")
 	if not night.state.cams_seen: return ""
 	if night.state.server: return "○ Camera: đã bị vô hiệu hóa"
-	if power_off(): return "○ Camera: mất điện · có lại sau khoảng %d phút" % maxi(1, ceili(night.state.power_until - night.minute()))
 	if watcher_state == Watcher.AWAY: return "◐ Camera: không ai ngồi xem · bảo vệ đã rời ghế"
-	return "● Camera đang hoạt động · tắt ở phòng bảo vệ A-106 hoặc cầu dao tổng (nhà kho thiết bị)"
+	var out: Array = night.state.cables_out
+	if not out.is_empty():
+		return "● Camera đang hoạt động · mất tín hiệu: %s%s" % [", ".join(out), " (bảo vệ đang tới cắm lại)" if cables.errand() != "" else ""]
+	return "● Camera đang hoạt động · rút dây từng cái, hoặc tắt hết ở A-106 / cầu dao tổng"
 
 func status_color() -> Color:
 	if night.state.server or power_off(): return Color(0.62, 0.9, 0.62)
@@ -335,26 +367,27 @@ func _tick_watcher() -> void:
 func freeze() -> void:
 	watcher.sensing = false
 	hacking = false
+	cables.stop_pulling()
 	_show_bar(-1.0)
 
-# Every noise of the night passes here (cement_night.hear). A can landing or the alarm clock
-# draws him out of his chair; anything else he only turns to.
+# Every noise of the night passes here (cement_night.hear). A can or chalk landing draws him out
+# of his chair; anything else he only turns to.
 #
 # Near his room (the west wing, ground floor) he gets up and goes himself. Anything loud further
 # off he only knows of through a camera's microphone, and radios the patrol guard to it instead.
 func hear(at: Vector3, radius: float, source: String) -> void:
 	if not watcher.visible:
 		return
-	var decoy := source == "can" or source == "alarm"
+	var decoy: bool = source in night.DECOYS
 	if (decoy or radius >= LOUD) and not near_room(at):
-		var cam := _camera_hearing(at, 40.0 if source == "alarm" else radius)
+		var cam := _camera_hearing(at, radius)
 		if cam != null:
 			_radio_noise(at, cam)
 		elif not decoy:
 			watcher.hear(at, radius, source)
 		return
 	if decoy:
-		distract(at, 40.0 if source == "alarm" else radius, source)
+		distract(at, radius, source)
 	elif radius >= LOUD and watcher_state == Watcher.SEATED and _in_earshot(at, radius):
 		distract(at, radius, "player")
 	elif watcher_state == Watcher.AWAY and watcher.task.get("anim", "") == "listen":
@@ -373,6 +406,7 @@ func _camera_hearing(at: Vector3, radius: float) -> Node3D:
 	var best: Node3D = null
 	var best_distance := INF
 	for cam in cameras:
+		if not cam.live: continue
 		var floors := roundi(absf(at.y - (cam.global_position.y - CAM_HEIGHT)) / 3.9)
 		var distance: float = cam.global_position.distance_to(at)
 		if distance <= radius * pow(Guard.FLOOR_MUFFLE, floors) and distance < best_distance:
@@ -404,58 +438,119 @@ func _in_earshot(at: Vector3, radius: float) -> bool:
 func distract(at: Vector3, radius: float, source: String) -> bool:
 	if watcher_state != Watcher.SEATED or not watcher.sensing:
 		return false
-	if source != "alarm":
-		var floors := roundi(absf(at.y - watcher.global_position.y) / 3.9)
-		if watcher.global_position.distance_to(at) > radius * pow(Guard.FLOOR_MUFFLE, floors):
-			return false
+	var floors := roundi(absf(at.y - watcher.global_position.y) / 3.9)
+	if watcher.global_position.distance_to(at) > radius * pow(Guard.FLOOR_MUFFLE, floors):
+		return false
 	# Nothing behind the partitions: the navmesh still has the whole classroom.
 	at = SecurityRoom.keep_out_of_back(at)
 	var route: Array = watcher.route_to(at)
 	if route.is_empty() or Guard.path_length(route, watcher.global_position) > 70.0:
 		watcher.investigate(at)
 		return false
-	# Where he can stand: on the floor beside it, not on the desk the clock is on.
+	# Where he can stand: on the floor beside it, not on whatever it lies on.
 	var map := watcher.get_world_3d().navigation_map
 	var stand := NavigationServer3D.map_get_closest_point(map, at + Vector3.UP * 0.3)
 	if stand.distance_to(at) < 3.0:
 		at = Vector3(stand.x, F1, stand.z)
-	watcher_state = Watcher.AWAY
-	watcher.torch.visible = true
-	watcher.model.position.y = 0.0
-	var alarm := source == "alarm"
 	# He gets up and listens, still turned to the screens, before he looks round and goes: the
 	# door is a few steps from his chair, and turning at once would catch anyone in the doorway.
 	var jobs: Array = [
 		Guard.wait(STAND_SECONDS, "listen"), Guard.face(at),
-		Guard.act(func() -> void: world.progression.subtitle(WATCHER, "Cái gì kêu thế nhỉ?" if alarm else ("Ai chạy ngoài đó thế?!" if source == "player" else "Tiếng gì ngoài kia?"), 2.0)),
+		Guard.act(func() -> void: world.progression.subtitle(WATCHER, "Ai chạy ngoài đó thế?!" if source == "player" else "Tiếng gì ngoài kia?", 2.0)),
 		Guard.goto(at, Guard.HUNT_WALK),
+		Guard.wait(LOOK_SECONDS, "look_around", true),
+		Guard.act(func() -> void: world.progression.subtitle(WATCHER, "Không có ai... chắc nghe nhầm." if source == "player" else "Chắc con mèo nào...", 2.0)),
 	]
-	if alarm:
-		jobs.append(Guard.wait(1.2, "take"))
-		jobs.append(Guard.act(func() -> void:
-			_stop_alarm()
-			world.progression.subtitle(WATCHER, "Đồng hồ của đứa nào để quên đây...", 2.4)))
-		jobs.append(Guard.wait(LOOK_SECONDS * 0.5, "look_around", true))
-	else:
-		jobs.append(Guard.wait(LOOK_SECONDS, "look_around", true))
-		jobs.append(Guard.act(func() -> void: world.progression.subtitle(WATCHER, "Không có ai... chắc nghe nhầm." if source == "player" else "Chắc con mèo nào...", 2.0)))
+	leave_seat(jobs)
+	return true
+
+# Up from the screens to do `jobs`, then back to his chair.
+func leave_seat(jobs: Array) -> void:
+	watcher_state = Watcher.AWAY
+	watcher.torch.visible = true
+	watcher.model.position.y = 0.0
 	jobs.append(Guard.goto(SEAT, Guard.HUNT_WALK))
 	# Deferred: sit() hands him a new job list, which the act job's own _next() would cut short.
 	jobs.append(Guard.act(func() -> void: sit.call_deferred()))
 	watcher.run(jobs)
-	return true
 
 # --- Turning them off ---
 
+func _breaker_prompt() -> String:
+	if power_off():
+		return "Cầu dao đang ngắt" if night.state.fuse_taken else "E / Lấy cầu chì mang đi"
+	return "Hộp cầu dao đã bị khóa" if night.state.power_cuts >= CUTS_MAX else "E / Gạt cầu dao tổng"
+
+func _use_breaker() -> void:
+	if power_off():
+		_take_fuse()
+	else:
+		_cut_power()
+
 func _cut_power() -> void:
-	if power_off() or night.state.server:
+	if power_off() or night.state.power_cuts >= CUTS_MAX:
 		return
-	night.state.power_until = night.minute() + POWER_MINUTES
+	night.state.power_out = true
+	night.state.power_cuts += 1
 	world.soundscape.at("breaker", BREAKER, -6)
 	world.emit_noise(BREAKER, 6.0, "steps")
 	_apply_power()
 	world.progression.subtitle(WATCHER, CURSE, 3.0)
-	night.hud.show_tip("Đã ngắt cầu dao tổng · camera tắt khoảng %d phút" % roundi(POWER_MINUTES), 4.5)
+	night.hud.show_tip("Cả trường mất điện · hai bảo vệ đang tới đây, rời đi ngay!", 4.5)
+	_send_repair()
+	_call_patrol()
+
+# Once a night: with the fuse gone he has to find a spare.
+func _take_fuse() -> void:
+	if night.state.fuse_taken:
+		return
+	night.state.fuse_taken = true
+	night.state.fuse_missing = true
+	breaker.prompt = _breaker_prompt()
+	world.soundscape.at("torch", BREAKER, -12)
+	night.hud.show_tip("Đã lấy cầu chì · bảo vệ sẽ sửa lâu hơn", 3.5)
+
+# The watcher leaves his screens for the main switch, mends it and walks back to his chair.
+func _send_repair() -> void:
+	outage = 0.0
+	mending = false
+	if not watcher.visible or not watcher.sensing:
+		return
+	leave_seat([
+		Guard.wait(1.0, "listen"),
+		Guard.goto(STORE_DOOR, Guard.HUNT_RUSH, true), Guard.door(STORE_NUMBER, true),
+		Guard.goto(REPAIR_STAND, Guard.HUNT_RUSH, true), Guard.face(BREAKER),
+		Guard.act(_start_mending), Guard.act(_restore_power),
+	])
+
+func _start_mending() -> void:
+	if not power_off():
+		return
+	mending = true
+	var missing: bool = night.state.fuse_missing
+	world.progression.subtitle(WATCHER, "Cầu chì đâu mất rồi?! Phải tìm cái khác..." if missing else "Lại nhảy cầu dao...", 2.6)
+	# Put in front of what he does next: the power comes back when the wait is over.
+	watcher.tasks.push_front(Guard.wait(REPAIR_NO_FUSE_SECONDS if missing else REPAIR_SECONDS, "documents"))
+
+func _restore_power() -> void:
+	mending = false
+	if not power_off():
+		return
+	night.state.power_out = false
+	night.state.fuse_missing = false
+	world.soundscape.at("breaker", BREAKER, -6)
+	_apply_power()
+	var locked: bool = night.state.power_cuts >= CUTS_MAX
+	world.progression.subtitle(WATCHER, "Có điện rồi. Lần này khóa luôn cái hộp lại." if locked else "Có điện lại rồi.", 2.6)
+	night.hud.show_tip("Đã có điện lại" + ("" if night.state.server else " · camera hoạt động trở lại"), 4.0)
+
+# The patrolling guard comes to see who was at the switch, unless he is already after something.
+func _call_patrol() -> void:
+	var jobs: Array = [Guard.face(BREAKER)]
+	for at in STORE_LOOKS:
+		jobs.append(Guard.goto(at, Guard.HUNT_RUSH, true))
+		jobs.append(Guard.wait(6.0, "look_around", true))
+	night.send_patrol(jobs)
 
 func _start_hack() -> void:
 	if night.state.server:
@@ -510,35 +605,6 @@ func kill_server(how: String) -> void:
 		curse_pending = true
 	night.hud.show_tip("Hệ thống camera đã bị %s · camera tắt hẳn" % ("vô hiệu hóa" if how == "hack" else "phá hỏng"), 4.5)
 	night._save("Đã vô hiệu hóa hệ thống camera")
-
-# --- The alarm clock in the library ---
-
-func _set_alarm() -> void:
-	if ringing:
-		_stop_alarm()
-		return
-	if alarm_clock >= 0.0:
-		return
-	alarm_clock = ALARM_DELAY
-	clock_item.prompt = "Đồng hồ đang hẹn giờ..."
-	world.soundscape.at("torch", clock_item.global_position, -18)
-	night.hud.show_tip("Đồng hồ sẽ reo sau %d giây · tránh xa chỗ này" % roundi(ALARM_DELAY), 3.5)
-
-func _tick_alarm(delta: float) -> void:
-	if alarm_clock >= 0.0:
-		alarm_clock -= delta
-		if alarm_clock < 0.0:
-			ringing = true
-			alarm_sound.play()
-			clock_item.prompt = "E / Tắt đồng hồ báo thức"
-			# Heard all over the ground floor: the watcher comes to it, the patrol too if near.
-			world.emit_noise(clock_item.global_position, 30.0, "alarm")
-
-func _stop_alarm() -> void:
-	ringing = false
-	alarm_clock = -1.0
-	if alarm_sound != null: alarm_sound.stop()
-	if clock_item != null: clock_item.prompt = "E / Hẹn giờ đồng hồ báo thức (%d giây)" % roundi(ALARM_DELAY)
 
 # --- Cans ---
 
@@ -880,6 +946,14 @@ func _build_can(info: Dictionary) -> void:
 	item.visual.add_child(can)
 	can_items[info.id] = item
 
+# The override goes on the nodes: the materials belong to the scene file and outlive this night.
+func _find_lamp_glass() -> void:
+	dead_glass = _mat(Color(0.3, 0.34, 0.33))
+	for node in world.get_node("RuntimeGeometry").find_children("*", "GeometryInstance3D", true, false):
+		var mat := node.material_override as StandardMaterial3D
+		if mat != null and mat.emission_enabled and LAMP_GLOWS.any(func(c: Color) -> bool: return c.is_equal_approx(mat.emission)):
+			lamp_glass[node] = node.material_override
+
 func _build_breaker() -> void:
 	var box := Node3D.new()
 	box.name = "MainBreaker"
@@ -906,57 +980,8 @@ func _build_breaker() -> void:
 	breaker.size = Vector3(0.7, 0.9, 0.4)
 	breaker.position = BREAKER + Vector3(0, 0, 0.3)
 	breaker.prompt = "E / Gạt cầu dao tổng"
-	breaker.on_use = _cut_power
+	breaker.on_use = _use_breaker
 	world.add_child(breaker)
-
-func _build_alarm_clock() -> void:
-	var at := _top(CLOCK_DESK.x, CLOCK_DESK.y)
-	clock_item = Item.new()
-	clock_item.name = "AlarmClock"
-	clock_item.size = Vector3(0.35, 0.3, 0.35)
-	clock_item.position = at + Vector3(0, 0.12, 0)
-	clock_item.on_use = _set_alarm
-	world.add_child(clock_item)
-	var body := MeshInstance3D.new()
-	var drum := CylinderMesh.new()
-	drum.top_radius = 0.07
-	drum.bottom_radius = 0.07
-	drum.height = 0.05
-	body.mesh = drum
-	body.material_override = _mat(Color(0.75, 0.15, 0.12), 0.0, 0.4)
-	body.rotation.x = PI / 2
-	body.position = Vector3(0, -0.04, 0)
-	clock_item.visual.add_child(body)
-	for side in [-1.0, 1.0]:
-		var bell := MeshInstance3D.new()
-		var dome := SphereMesh.new()
-		dome.radius = 0.03
-		dome.height = 0.03
-		dome.is_hemisphere = true
-		bell.mesh = dome
-		bell.material_override = _mat(Color(0.8, 0.75, 0.6), 0.0, 0.9)
-		bell.position = Vector3(side * 0.045, 0.035, 0)
-		bell.rotation.z = -side * 0.5
-		clock_item.visual.add_child(bell)
-	var dial := MeshInstance3D.new()
-	var face := CylinderMesh.new()
-	face.top_radius = 0.06
-	face.bottom_radius = 0.06
-	face.height = 0.005
-	dial.mesh = face
-	dial.material_override = _mat(Color(0.95, 0.93, 0.85))
-	dial.rotation.x = PI / 2
-	dial.position = Vector3(0, -0.04, 0.027)
-	clock_item.visual.add_child(dial)
-	alarm_sound = AudioStreamPlayer3D.new()
-	var ring: AudioStreamWAV = load("res://assets/audio/phone_buzz.wav").duplicate()
-	ring.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	ring.loop_end = ring.data.size() / (2 * (2 if ring.stereo else 1))
-	alarm_sound.stream = ring
-	alarm_sound.unit_size = 8
-	alarm_sound.max_distance = 60
-	alarm_sound.volume_db = 2
-	clock_item.add_child(alarm_sound)
 
 # The hack's progress, on the bar the shed's held breath uses; below 0 hides it.
 func _show_bar(amount: float, text := "") -> void:

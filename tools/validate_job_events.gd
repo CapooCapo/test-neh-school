@@ -52,7 +52,7 @@ func run() -> void:
 		saved_bytes = FileAccess.get_file_as_bytes(Gear.PATH)
 	var fresh := Gear.fresh()
 	fresh.money = 10
-	fresh.skill = 3
+	fresh.knowledge = 4
 	Gear.write(fresh)
 	set_meta("school_evening", true)
 	var town: Node3D = load("res://scenes/town.tscn").instantiate()
@@ -81,7 +81,7 @@ func run() -> void:
 	await card(events, 0)
 	check(State.has(gear, "helped_elder") and State.relation(gear, "townsfolk") == 1 and town.minutes >= minutes + 4, "Helped the old man across (+1 with the town)")
 	check(events.active == "" and State.has(gear, "side_elder_2"), "Done for today")
-	# The bullies: speaking up works with khéo léo 3.
+	# The bullies: speaking up works with kiến thức 4.
 	events.start("bullies")
 	events.act()
 	await card(events, 0)

@@ -222,6 +222,9 @@ func whisper(centre: Vector3, radius: float) -> void:
 		_next_search()
 
 func hear(heard_at: Vector3, radius: float, source: String) -> void:
+	# On a game client he is a picture of the server's guard: he decides nothing here.
+	if world.online_role == "client":
+		return
 	# Mid-chase, the quarry's own running feet and vaults keep him on the trail: only going
 	# quiet out of sight shakes him off.
 	if state == State.CHASE and target != null and global_position.distance_to(heard_at) <= radius * 1.25 and heard_at.distance_to(target.global_position) < 3.0:
@@ -233,12 +236,17 @@ func hear(heard_at: Vector3, radius: float, source: String) -> void:
 	if source == "breath" and global_position.distance_to(heard_at) > 4.0:
 		return
 	if state != State.LISTEN:
+		# Roaming, the whisper already sends him there; asked twice, he would think he had looked.
+		var roaming := state == State.ROAM
 		whisper(heard_at, 5.0)
-		_next_search()
+		if not roaming:
+			_next_search()
 
 # Seen climbing in: that spot is no longer a guess, and nothing else matters now.
-func witness(spot: Node3D) -> void:
-	if state != State.GRAB and not is_resting() and _can_see(player, false):
+func witness(spot: Node3D, hider: CharacterBody3D = player) -> void:
+	if world.online_role == "client":
+		return
+	if state != State.GRAB and not is_resting() and _can_see(hider, false):
 		_saw_hiding(spot)
 
 func _saw_hiding(spot: Node3D) -> void:
@@ -317,12 +325,12 @@ func _sense(delta: float) -> void:
 			roar_sound.play()
 			if target == player:
 				world.notify("ĐỨNG LẠI! · Bác bảo vệ thấy bạn rồi")
-	elif not certain and _glimpses_hider():
+	elif not certain and _glimpsed_hider() != null:
 		notice += 0.15
 		if notice >= NOTICE_SECONDS:
 			notice = 0.0
-			target = player
-			_saw_hiding(player.hidden_spot)
+			target = _glimpsed_hider()
+			_saw_hiding(target.hidden_spot)
 	else:
 		notice = maxf(0.0, notice - 0.15)
 		if state == State.CHASE:
@@ -343,8 +351,13 @@ func _spot_someone() -> CharacterBody3D:
 	return found
 
 # A desk hides nobody from anything standing close, a cot only from what does not bend down.
-func _glimpses_hider() -> bool:
-	var spot: Node3D = player.hidden_spot
+func _glimpsed_hider() -> CharacterBody3D:
+	for body in _bodies():
+		if body.get("hidden_spot") != null and _glimpses(body.hidden_spot):
+			return body
+	return null
+
+func _glimpses(spot: Node3D) -> bool:
 	if spot == null or spot.seen_from() <= 0.0:
 		return false
 	var offset: Vector3 = spot.global_position - global_position

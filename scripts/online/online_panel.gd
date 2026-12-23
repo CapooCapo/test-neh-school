@@ -1,5 +1,5 @@
 extends Control
-## Full-screen online card: "Chơi mạng" (the Đêm 1 lobby on the AWS Godot game server) and
+## Full-screen online card: "Chơi mạng" (the lobby on the AWS Godot game server) and
 ## "Cửa hàng" (the cloud shop + skins). neh_cloud.gd handles accounts/shop; net_client.gd + NetRpc
 ## handle the lobby and the co-op match. Same dark card look as the settings card.
 signal closed
@@ -66,7 +66,7 @@ func setup(p_mode: String, p_cloud: Node) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	panel.add_child(column)
-	column.add_child(Brush.title("ĐÊM 1 · SẢNH CHỜ" if mode == "lobby" else "CỬA HÀNG", 44))
+	column.add_child(Brush.title("CHƠI MẠNG · SẢNH CHỜ" if mode == "lobby" else "CỬA HÀNG", 44))
 	column.add_child(Brush.underline(300))
 	status_label = _text("Đang nối tới cổng trường…", 18, FADED)
 	column.add_child(status_label)
@@ -309,7 +309,7 @@ func _render_shop() -> void:
 	for it in gear:
 		_shop_row(it, false)
 	if not skins.is_empty():
-		content.add_child(_text("TRANG PHỤC — mặc trong sảnh chờ; đồng đội thấy trong Đêm 1", 16, BRASS))
+		content.add_child(_text("TRANG PHỤC — mặc trong sảnh chờ; đồng đội thấy trong trận", 16, BRASS))
 		_shop_row({"id": Skins.DEFAULT_SKIN, "name": "Học sinh NEH", "desc": "Trang phục mặc định, ai cũng có.", "kind": "skin", "price": 0, "stock": -1, "default": true}, true)
 		for it in skins:
 			_shop_row(it, true)
@@ -404,11 +404,11 @@ func _ensure_lobby(wake := false) -> void:
 	if net != null and net.is_connected_to_server() and not hello.is_empty():
 		_render_lobby_home()
 		return
-	_set_status("Đang tìm máy chủ sảnh Đêm 1…", FADED)
+	_set_status("Đang tìm máy chủ sảnh chờ…", FADED)
 	var hp := Skins.host_port()
 	var host := str(hp[0])
 	var port := int(hp[1])
-	if cloud.is_signed_in():
+	if cloud.is_signed_in() and not Skins.named_by_hand():
 		var st: Dictionary = await cloud.server_status()
 		if str(st.get("host", "")) != "":
 			host = str(st.host)
@@ -519,7 +519,7 @@ func _my_peer() -> int:
 func _render_lobby_home() -> void:
 	room = {}
 	_clear_content()
-	content.add_child(_text("SẢNH CHỜ ĐÊM 1 — tạo phòng lấy mã, gửi mã cho bạn (hoặc để bạn tìm trong danh sách). Tối đa 4 người; khi chủ phòng bắt đầu, cả nhóm vào thẳng màn Đêm 1 với bác bảo vệ thật.", 16, FADED))
+	content.add_child(_text("SẢNH CHỜ — tạo phòng lấy mã, gửi mã cho bạn (hoặc để bạn tìm trong danh sách). Tối đa 4 người; khi chủ phòng bắt đầu, cả nhóm vào thẳng trường với bác bảo vệ thật.", 16, FADED))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	content.add_child(col)
@@ -558,8 +558,8 @@ func _render_lobby_home() -> void:
 
 	content.add_child(_text("Cách chơi chung", 16, BRASS))
 	content.add_child(_text("• Chủ phòng bấm TẠO PHÒNG MỚI, gửi mã 4 ký tự cho bạn (hoặc bạn bấm TÌM PHÒNG để thấy phòng đang mở).", 15, PAPER))
-	content.add_child(_text("• Cả phòng bấm SẴN SÀNG; chủ phòng bấm BẮT ĐẦU ĐÊM 1 — tất cả vào thẳng sân trường lúc nửa đêm.", 15, PAPER))
-	content.add_child(_text("• Trong Đêm 1: điều khiển như chơi đơn. Bác bảo vệ do máy chủ AWS điều khiển; bị bắt thì thoát bằng A/D luân phiên, hoặc chờ đồng đội giữ E mở khóa phòng giam.", 15, PAPER))
+	content.add_child(_text("• Cả phòng bấm SẴN SÀNG; chủ phòng bấm BẮT ĐẦU — tất cả vào thẳng sân trường lúc nửa đêm.", 15, PAPER))
+	content.add_child(_text("• Trong trận: điều khiển như chơi đơn. Bác bảo vệ do máy chủ AWS điều khiển; bị bắt thì thoát bằng A/D luân phiên, hoặc chờ đồng đội giữ E mở khóa phòng giam.", 15, PAPER))
 	content.add_child(_text("• Trang phục mua ở Cửa hàng sẽ hiện trên nhân vật trong sảnh và trên đầu bạn trong mắt đồng đội.", 15, FADED))
 
 func _on_rename(new_name: String) -> void:
@@ -724,7 +724,7 @@ func _render_room() -> void:
 				net_rpc.request_set_ready(not i_ready)
 		)
 		if bool(room.get("isHost", false)):
-			var start_btn := _action_button(col, "BẮT ĐẦU ĐÊM 1", func() -> void:
+			var start_btn := _action_button(col, "BẮT ĐẦU", func() -> void:
 				if net_rpc != null:
 					net_rpc.request_start()
 			)
@@ -786,7 +786,7 @@ func _on_match_started(data: Dictionary) -> void:
 		"members": data.get("members", []),
 	}
 	get_tree().set_meta("online_match", ctx)
-	_set_status("Chủ phòng đã bắt đầu — đang vào Đêm 1…", GOOD)
+	_set_status("Chủ phòng đã bắt đầu — đang vào trường…", GOOD)
 	var shell := get_tree().root.get_node_or_null("GameShell")
 	if shell != null:
 		shell.change_scene("res://scenes/school_runtime.tscn")

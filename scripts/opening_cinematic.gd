@@ -196,7 +196,7 @@ func _crossed(moment: float, time: float) -> bool:
 	return last_sample < moment and time >= moment
 
 func sample(time: float) -> void:
-	title_label.text = "ĐÊM 0 · GIẤC MƠ"
+	title_label.text = "22:30 · TRƯỜNG NEH"
 	_daylight(time < NIGHTFALL)
 	cast.visible = time < NIGHTFALL
 	for i in actors.size():

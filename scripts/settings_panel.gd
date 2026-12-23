@@ -13,6 +13,9 @@ var brightness: HSlider
 var volume: HSlider
 var fullscreen: CheckBox
 var quality: OptionButton
+var mic_device: OptionButton
+var mic_meter: ProgressBar
+var mic_status: Label
 
 static func frame(panel: PanelContainer) -> VBoxContainer:
 	panel.custom_minimum_size = Vector2(560, 0)
@@ -48,12 +51,7 @@ func setup() -> void:
 	volume = _slider(0.0, 1.0, Settings.read("volume"), column)
 	volume.value_changed.connect(Settings.set_volume)
 	column.add_child(Brush.label("Chất lượng đồ họa", 22))
-	quality = OptionButton.new()
-	quality.custom_minimum_size.y = 44
-	quality.add_theme_color_override("font_color", Brush.PAPER)
-	quality.add_theme_color_override("font_hover_color", Brush.PAPER)
-	quality.add_theme_color_override("font_focus_color", Brush.PAPER)
-	Brush.paint_behind(quality)
+	quality = _option()
 	for title in QUALITY:
 		quality.add_item(title)
 	quality.selected = Settings.read("quality")
@@ -74,6 +72,32 @@ func setup() -> void:
 	sensitivity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sensitivity.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sensitivity.value_changed.connect(_mic_changed.bind("mic_sensitivity"))
+	mic_device = _option()
+	# Device names can be far longer than the card is wide.
+	mic_device.fit_to_longest_item = false
+	mic_device.clip_text = true
+	mic_device.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	for device in AudioServer.get_input_device_list():
+		mic_device.add_item("Mic mặc định của máy" if device == "Default" else device)
+		mic_device.set_item_metadata(-1, device)
+		if device == Settings.read("mic_device"):
+			mic_device.selected = mic_device.item_count - 1
+	mic_device.item_selected.connect(func(index: int) -> void: _mic_changed(mic_device.get_item_metadata(index), "mic_device"))
+	column.add_child(mic_device)
+	# Try the mic here: the same bar the hiding places show.
+	mic_meter = ProgressBar.new()
+	mic_meter.custom_minimum_size.y = 10
+	mic_meter.max_value = 1.0
+	mic_meter.step = 0.0
+	mic_meter.show_percentage = false
+	for part in ["background", "fill"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Brush.ASH
+		style.set_corner_radius_all(3)
+		mic_meter.add_theme_stylebox_override(part, style)
+	column.add_child(mic_meter)
+	mic_status = _text("", 14, FADED)
+	column.add_child(mic_status)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 6
 	column.add_child(gap)
@@ -92,6 +116,33 @@ func _fit() -> void:
 	var room := get_viewport_rect().size - Vector2.ONE * SCREEN_MARGIN * 2.0
 	pivot_offset = size * 0.5
 	scale = Vector2.ONE * minf(1.0, minf(room.x / size.x, room.y / size.y))
+
+# While the card is open the mic listens, so the player sees what the guard would hear.
+func _process(_delta: float) -> void:
+	if mic_meter == null or not is_visible_in_tree():
+		return
+	var mic: Node = get_tree().root.get_node("GameShell").mic
+	mic.want()
+	mic_device.disabled = not mic.enabled
+	var heard: bool = mic.active() and not mic.starting()
+	mic_meter.value = minf(mic.loudness(), 1.0) if heard else 0.0
+	(mic_meter.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = mic.noise_color()
+	if not mic.enabled:
+		mic_status.text = "Mic đang tắt · khi trốn thì giữ Space để nín thở"
+	elif mic.starting():
+		mic_status.text = "Đang nghe thử căn phòng, giữ im lặng một chút..."
+	elif not heard:
+		mic_status.text = "Mic không có tiếng · khi trốn thì giữ Space để nín thở"
+	else:
+		mic_status.text = "Bảo vệ nghe thấy bạn!" if not mic.quiet() else "Nói thử: vạch đầy và đỏ là bảo vệ nghe thấy"
+
+func _option() -> OptionButton:
+	var option := OptionButton.new()
+	option.custom_minimum_size.y = 44
+	for state in ["font_color", "font_hover_color", "font_focus_color"]:
+		option.add_theme_color_override(state, Brush.PAPER)
+	Brush.paint_behind(option)
+	return option
 
 func _checkbox(title: String, on: bool) -> CheckBox:
 	var box := CheckBox.new()

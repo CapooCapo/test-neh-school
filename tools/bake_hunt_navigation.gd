@@ -6,7 +6,7 @@ const RADIUS := 0.375
 # Real stair treads are ~0.16 m; at 0.5 the flights were joined to the floor along their low sides.
 const CELL_HEIGHT := 0.125
 const CLIMB := 0.3
-# Bakes Night 1's walkable map: the night map plus the kiting walls of scripts/kiting_course.gd.
+# Bakes the walkable map of the hunt until 06:00 (Chơi mạng): the ordinary school, yards bare.
 # godot --headless --path . --script tools/bake_hunt_navigation.gd
 func _initialize() -> void:
 	call_deferred("bake")
@@ -17,10 +17,6 @@ func bake() -> void:
 	root.add_child(school)
 	current_scene = school
 	for i in range(10):
-		await physics_frame
-	# After the physics frames: the loops find the floor by raycast.
-	preload("res://scripts/kiting_course.gd").build(school, false)
-	for i in range(3):
 		await physics_frame
 	for body in school.get_node("HidingSpots").find_children("*", "StaticBody3D", true, false):
 		body.collision_layer = 1

@@ -233,18 +233,16 @@ func _guard_comes() -> void:
 func _on_guard_job(tag: String) -> void:
 	match tag:
 		"at_door":
-			night.hud.show_tip("Bác ấy đang soi đèn vào · chuẩn bị nín thở (giữ Space)", 3.0)
+			night.hud.show_tip("Bác ấy đang soi đèn vào", 3.0)
 		"inside":
 			phase = "inside"
 		"outside":
 			phase = "leaving"
-			night.hud.show_breath(-1.0, "")
 		"shed_done":
 			_finish()
 
 func _finish() -> void:
 	phase = ""
-	night.hud.show_breath(-1.0, "")
 	var patrol: Node = night.guard
 	patrol.scripted = false
 	patrol.start(night.minute(), patrol.guard.global_position)
@@ -257,36 +255,40 @@ func reset(state: Dictionary) -> void:
 	breath = 1.0
 	let_out = 0.0
 	night.guard.scripted = false
-	night.hud.show_breath(-1.0, "")
 	set_door(false)
 	door_open = 0.0
 	door.rotation.y = 0.0
 	axe.set_available(not state.axe)
 
 func held() -> bool:
-	return test_hold or Input.is_physical_key_pressed(KEY_SPACE)
+	if test_hold:
+		return true
+	# With a mic, staying silent is the held breath; without one, SPACE.
+	if GameShell.mic.active():
+		return GameShell.mic.quiet()
+	return Input.is_physical_key_pressed(KEY_SPACE)
 
 func _process(delta: float) -> void:
 	door_open = move_toward(door_open, door_goal, delta * 1.8)
 	door.rotation.y = ease(door_open, -1.6) * PI * 0.5
 	if phase == "" or not world.simulation_active() or night.locks_player():
 		return
+	var p: CharacterBody3D = world.player
+	if p.is_hidden():
+		GameShell.mic.want()
+	var by_mic: bool = GameShell.mic.active() and not test_hold
 	if phase != "inside":
 		breath = minf(1.0, breath + delta * 0.3)
-		if phase == "coming" and world.player.is_hidden():
-			night.hud.show_breath(breath, "Bác ấy ngay ngoài cửa · sắp phải nín thở (Space)")
 		return
-	var p: CharacterBody3D = world.player
 	if not p.is_hidden():
-		night.hud.show_breath(-1.0, "")
 		return
-	var holding := held() and breath > 0.0
+	var holding := held() and (by_mic or breath > 0.0)
 	if holding:
-		breath = maxf(0.0, breath - delta / BREATH_SECONDS)
+		if not by_mic:
+			breath = maxf(0.0, breath - delta / BREATH_SECONDS)
 		let_out = 0.0
 	else:
 		let_out += delta
-	night.hud.show_breath(breath, "ĐANG NÍN THỞ · ĐỪNG BUÔNG" if holding else "BÁC ẤY Ở TRONG KHO · GIỮ SPACE ĐỂ NÍN THỞ")
 	if let_out >= BREATH_GRACE:
 		_heard()
 

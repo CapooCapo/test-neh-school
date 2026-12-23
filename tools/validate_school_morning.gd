@@ -55,7 +55,8 @@ func run() -> void:
 	fresh.money = 10
 	Gear.write(fresh)
 	var index := Progress.index_of("day2")
-	check(Progress.CHAPTERS[index].scene == "res://scenes/town.tscn", "Ngày 2 starts in the town, not at the school")
+	# The walk is out of the game's flow for now (the dream opens at the school), but still runs.
+	check(index >= 0 and Progress.PARTS.day2[1] == "res://scenes/school_runtime.tscn", "The dream's school day starts at the school")
 	set_meta("school_day", true)
 	var town: Node3D = load("res://scenes/town.tscn").instantiate()
 	root.add_child(town)

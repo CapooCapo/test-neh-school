@@ -3,7 +3,7 @@ extends RefCounted
 const PATH := "user://night_gear.cfg"
 const START_MONEY := 300
 const NIGHT_PAY := 150
-const BAG_ROOM := 4
+const BAG_ROOM := 3
 const FREE_CHALK := 2
 const REDEEM_SHARE := 0.5
 const BOOST_CARE := 0.1
@@ -16,7 +16,7 @@ const STOCK := [
 ]
 
 static func fresh() -> Dictionary:
-	return {"money": START_MONEY, "bag": [], "camera": true, "pawned": [], "boosts": 0, "heard_khai": false, "torch": false, "minutes": 420,
+	return {"money": START_MONEY, "bag": [], "camera": true, "pawned": [], "boosts": 0, "torch": false, "minutes": 420,
 		# Bảy Rô only remembers the last few games: enough to greet a returning player and go easier.
 		"caro_won": false, "caro_losses": 0, "caro_last_decisive": "",
 		"muoi_gio_known": false, "lockpick": false, "rope": false,
@@ -27,9 +27,9 @@ static func fresh() -> Dictionary:
 		# The café calls its bartender in on busy days: the day number, the calls already made ("day:minute"),
 		# and an accepted call (turn up by this minute, -1: none; how many customers it brings).
 		"town_day": 1, "bar_called": [], "bar_call_until": -1, "bar_call_size": 0,
-		# Ngày 2 onwards (scripts/day/): khéo léo from work, rumours overheard, clues found at school, the
+		# Ngày 2 onwards (scripts/day/): rumours overheard, clues found at school, the
 		# long jump record, the group's plan ("tonight" / "later"), and which school day it is.
-		"skill": 0, "rumors": [], "school_clues": [], "long_jump_best": 0.0, "night_plan": "", "school_day": 2,
+		"rumors": [], "school_clues": [], "long_jump_best": 0.0, "night_plan": "", "school_day": 2,
 		# Ngày 2's choices (scripts/day/day_state.gd): kiến thức, the story flags that were set, how
 		# each person feels about Peter, and what he has noted down (seen or only heard).
 		"knowledge": 0, "flags": {}, "relations": {}, "notes": [],

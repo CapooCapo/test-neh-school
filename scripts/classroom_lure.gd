@@ -99,7 +99,7 @@ func _process(delta: float) -> void:
 	# Dim the campus only during the investigation. Preserve the cinematic,
 	# dawn and free preview lighting.
 	var investigating: bool = world.survival.active and world.survival.phase == world.survival.Phase.PREPARATION and not story.briefing_complete
-	world.normal_environment.ambient_light_energy = normal_ambient * (0.38 if investigating else 1.0)
+	world.normal_environment.ambient_light_energy = normal_ambient * (0.3 if story.blackout else (0.38 if investigating else 1.0))
 	var baseline: float = world.light_defaults[moon][1]
 	moon.light_energy = baseline * (0.40 if investigating else 1.0)
 	visible = investigating and story.lure_light.visible

@@ -564,7 +564,7 @@ func _job() -> void:
 	await create_timer(0.8).timeout
 	check(town.quest_lines().any(func(line): return line.id == "bar") and town.tracked == "bar", "the café joins the quest lines and is followed at once")
 	await create_timer(0.7).timeout
-	check(town.hud.goal.text.contains("Pha chế") and town.guide.trail().mesh != null, "the goal line and the road ribbon lead to the café")
+	check(town.hud.goal.text.contains("Pha chế") and town.guide.active() and town.guide.label == bar.SHORT, "the goal line and the phone lead to the café")
 	check(town.interactions.has(bar._entry) and bar._entry.label.contains("Phỏng vấn"), "the owner's spot now offers the interview")
 
 	print("\n-- walkers go round the counter")

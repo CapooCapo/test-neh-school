@@ -161,6 +161,24 @@ func add_remote_member(peer: int, title: String, skin: String, slot := -1) -> No
 		members.append(entry)
 	return avatar
 
+# Every classroom door in one fixed order, the same on the server and on each client: their state
+# travels as one number, a bit for each.
+var _doors: Array[Node3D] = []
+func doors() -> Array[Node3D]:
+	if _doors.is_empty():
+		for door in world.get_tree().get_nodes_in_group("classroom_doors"):
+			_doors.append(door)
+		_doors.sort_custom(func(a, b): return int(a.get_meta("room_number", 0)) < int(b.get_meta("room_number", 0)))
+	return _doors
+
+func open_doors() -> int:
+	var bits := 0
+	var list := doors()
+	for i in range(list.size()):
+		if list[i].is_open:
+			bits |= 1 << i
+	return bits
+
 func jail_with_room(room_number: int) -> Node3D:
 	for door in jails:
 		if int(door.get_meta("room_number", 0)) == room_number:
@@ -550,9 +568,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var me := member(world.player)
 	if me != null and me.status == Status.CARRIED and event.pressed and not event.echo and event.physical_keycode in [KEY_A, KEY_D]:
 		if online == "client":
-			# The server's hunt_team owns the struggle bar; A/D only nudges it over RPC.
-			if net_hook != null:
-				net_hook.struggle_pressed()
+			# The server's hunt_team owns the struggle bar; A then D only nudges it over RPC.
+			if net_hook != null and event.physical_keycode != me.last_key:
+				me.last_key = event.physical_keycode
+				net_hook.struggle_pressed(event.physical_keycode)
 			get_viewport().set_input_as_handled()
 			return
 		# Only A then D then A counts: holding or hammering one key does nothing.
@@ -562,5 +581,5 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			me.last_key = event.physical_keycode
 		get_viewport().set_input_as_handled()
 		return
-	if online != "client" and spectate_camera != null and event.pressed and not event.echo and event.keycode == KEY_TAB:
+	if spectate_camera != null and event.pressed and not event.echo and event.keycode == KEY_TAB:
 		_spectate_next()

@@ -4,6 +4,7 @@ extends SceneTree
 # the guard really seeing the player.
 # godot --headless --path . --fixed-fps 60 --script tools/validate_cement_night.gd
 const CementGuard := preload("res://scripts/cement/cement_guard.gd")
+const Gear := preload("res://scripts/night_gear.gd")
 var failures := 0
 var checks := 0
 
@@ -22,6 +23,9 @@ func frames(count: int) -> void:
 		await physics_frame
 
 func run() -> void:
+	# The bag comes from the save and the night's pay goes into it: put the real one back after.
+	var backup := FileAccess.get_file_as_bytes(Gear.PATH)
+	Gear.write(Gear.fresh().merged({"bag": ["medicine", "battery", "chalk", "medicine"]}, true))
 	set_meta("cement_night", true)
 	var school: Node3D = load("res://scenes/school_runtime.tscn").instantiate()
 	root.add_child(school)
@@ -29,6 +33,15 @@ func run() -> void:
 	await frames(20)
 	var night: Node = school.cement_night
 	check(night != null and school.progression.free_roam, "The chapter starts in free roam")
+	var bag: CharacterBody3D = school.player
+	check(bag.inventory == (["torch", "", "camera", "medicine", "battery", "chalk"] as Array[String]), "The bag: torch, the axe's empty slot, phone, three things bought %s" % [bag.inventory])
+	check(bag.camera_is_phone and bag.item_name("camera") == "Điện thoại", "The camera is Peter's phone")
+	check(night.left_home == ["medicine"], "A fourth thing from an older save waits at home")
+	check(not bag.add_item("can") and bag.inventory[night.AXE_SLOT] == "", "Nothing else goes into the axe's slot")
+	bag.select_item("camera")
+	check(not bag.drop_selected_item() and bag.inventory.has("camera"), "The phone cannot be dropped")
+	bag.select_item("torch")
+	check(school.progression.journal_context().begins_with("TRƯỜNG NEH\n"), "The journal names the school, not a night's number")
 	check(night.step() == 0 and school.progression.current_goal() == night.goal(), "Goal is step 0: " + night.goal())
 	check(night.hud != null and night.hud.target == night.PHOTO_AT, "The marker points at the old photo")
 	check(school.progression.room_available(1104) and school.progression.room_available(101), "Principal's office and save room open")
@@ -94,6 +107,11 @@ func run() -> void:
 	var saved_minute: float = night.minute()
 	# Something found after the save is lost when caught.
 	night.state.axe = true
+	player.inventory[player.inventory.find("battery")] = ""
+	player.health = 40.0
+	var supply: Node3D = school.survival.items[0]
+	supply.collected = true
+	supply.hide()
 	player.global_position = Vector3(-18, 0.05, -66)
 	school.survival.preparation_time += 60.0
 	guard.caught.emit()
@@ -103,6 +121,8 @@ func run() -> void:
 	check(not night.locks_player(), "The night carries on after the card")
 	check(player.global_position.distance_to(saved_at) < 0.5, "Back at the latest save")
 	check(absf(night.minute() - saved_minute) < 0.2, "The clock is back at the save's time")
+	check(player.inventory.has("battery") and player.health == 100.0, "What was used since the save is back in the bag, the health too")
+	check(not supply.collected and supply.visible, "Supplies picked up since the save lie there again")
 	check(night.state.photo and not night.state.axe, "Finds before the save are kept, later ones lost")
 	check(guard.global_position.distance_to(player.global_position) > 20.0, "The guard starts again far away")
 	# The shed: taking the axe brings him in. Standing in the open, or breathing under the bench
@@ -173,5 +193,13 @@ func run() -> void:
 			caught_at = i
 			break
 	check(caught_at >= 0, "Standing in his beam gets you caught (%d frames)" % caught_at)
+	night._settle_gear()
+	var home := Gear.read()
+	check(home.money == Gear.START_MONEY + Gear.NIGHT_PAY, "Finishing the night pays")
+	check(home.bag == ["medicine", "battery", "medicine"], "Unused goods and what waited at home are kept, chalk and the axe are not %s" % [home.bag])
+	if backup.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Gear.PATH))
+	else:
+		FileAccess.open(Gear.PATH, FileAccess.WRITE).store_buffer(backup)
 	print("RESULT / %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)

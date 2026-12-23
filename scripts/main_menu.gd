@@ -60,9 +60,9 @@ func _ready() -> void:
 	# Test only, never in the chapter list: Night 0 straight at the chained gate (-- --chapter gate).
 	if asked.size() == 2 and asked[0] == "--chapter" and asked[1] == "gate":
 		get_tree().set_meta("chapter_gate", true)
-		Progress.enter.call_deferred(get_tree(), Progress.index_of("night0"))
-	elif asked.size() == 2 and asked[0] == "--chapter" and Progress.index_of(asked[1]) >= 0:
-		Progress.enter.call_deferred(get_tree(), Progress.index_of(asked[1]))
+		Progress.enter_part.call_deferred(get_tree(), "night0")
+	elif asked.size() == 2 and asked[0] == "--chapter" and Progress.PARTS.has(asked[1]):
+		Progress.enter_part.call_deferred(get_tree(), asked[1])
 
 func _clear() -> void:
 	for child in column.get_children():
@@ -176,7 +176,7 @@ func show_chapters() -> void:
 		var open: bool = Progress.unlocked(i)
 		_button("%s · %s" % [chapter.title, chapter.text] if open else "Chưa mở khóa", Progress.enter.bind(get_tree(), i), open, true)
 	# Night 1 is the co-op night: the same chapter has a lobby to invite friends on the game server.
-	_button("Chơi mạng · Đêm 1 (sảnh chờ)", show_multiplayer, true, true)
+	_button("Chơi mạng (sảnh chờ)", show_multiplayer, true, true)
 	_button("Quay lại", show_singleplayer)
 
 func show_settings() -> void:

@@ -1,6 +1,6 @@
 extends SceneTree
 # Night 1 on the real scene: the ordinary school, four students, the guard dragging whoever he
-# catches to a locked room, friends unlocking it, the life bar, and the kiting walls.
+# catches to a locked room, friends unlocking it, and the life bar.
 var failures := 0
 var school: Node3D
 
@@ -40,7 +40,7 @@ func run() -> void:
 	var story: Node3D = school.progression
 	check(school.survival.active and school.survival.phase == school.survival.Phase.NIGHT, "the night is running")
 	check(school.guard_night, "Night 1 is a guard night")
-	check(story.journal_context().begins_with("ĐÊM 1\n"), "it is called just Night 1")
+	check(story.journal_context().begins_with("TRƯỜNG NEH\n"), "the journal names the school, not a night's number")
 	check(player.inventory[0] == "torch" and not player.inventory.has("crank"), "the Night 0 torch, no crank light")
 	check(player.max_stamina == school.HUNT_STAMINA and player.stamina == school.HUNT_STAMINA, "a longer breath for running")
 	check(team != null and team.members.size() == 4 and team.standing() == 4, "four students, all free")
@@ -50,25 +50,8 @@ func run() -> void:
 		if Vector2(spot.x - entry.body.global_position.x, spot.z - entry.body.global_position.z).length() > 0.3:
 			walled.append(entry.title)
 	check(walled.is_empty(), "the friends start out on open ground " + str(walled))
-	check(school.get_tree().get_nodes_in_group("kiting_vault").size() == 16 and school.get_tree().get_nodes_in_group("kiting_pallet").size() == 8 and school.get_tree().get_nodes_in_group("kiting_low").size() == 16, "8 loops, each with two windows, a shelf and two low gaps")
-	# None of it may sit inside something already there (planters, lamps, trees: the invisible walls).
-	var space := school.get_world_3d().direct_space_state
-	var buried := []
-	for body in school.kiting.find_children("*", "StaticBody3D", true, false):
-		if body.process_mode == Node.PROCESS_MODE_DISABLED:
-			continue
-		var box: BoxShape3D = body.get_child(0).shape
-		var query := PhysicsShapeQueryParameters3D.new()
-		var shrunk := BoxShape3D.new()
-		shrunk.size = box.size - Vector3(0.1, 0.1, 0.1)
-		query.shape = shrunk
-		query.transform = body.global_transform.translated(Vector3.UP * 0.05)
-		query.collision_mask = 1
-		for hit in space.intersect_shape(query, 8):
-			if not school.kiting.is_ancestor_of(hit.collider):
-				buried.append(str(body.get_parent().name, " ", hit.collider.name))
-	check(buried.is_empty(), "no loop overlaps anything already in the yard " + str(buried.slice(0, 4)))
-	check(school.get_node("Navigation").navigation_mesh.resource_path.ends_with("hunt_navigation.tres"), "the guard's map knows the walls")
+	check(school.kiting == null and get_nodes_in_group("kiting_vault").is_empty() and get_nodes_in_group("kiting_pallet").is_empty() and get_nodes_in_group("kiting_low").is_empty(), "the yards are bare: nothing to run rings round")
+	check(school.get_node("Navigation").navigation_mesh.resource_path.ends_with("hunt_navigation.tres"), "the guard walks by the finer map")
 	await until(func(): return school.hunt.started, 6.0)
 	var hunter: CharacterBody3D = school.hunt.hunter
 	check(hunter != null and hunter.model.get_script() == preload("res://scripts/guard_hunter_model.gd"), "the hunter wears the guard's body")
@@ -76,161 +59,9 @@ func run() -> void:
 	var map: RID = school.get_world_3d().navigation_map
 	await until(func(): return NavigationServer3D.map_get_iteration_id(map) > 2, 5.0)
 
-	# A low gap: students go under, the guard has to go all the way round the wall.
-	var low: Node3D = school.get_tree().get_nodes_in_group("kiting_low")[1]
-	var near_side: Vector3 = low.to_global(Vector3(0, 0.05, 2.2))
-	var far_side: Vector3 = low.to_global(Vector3(0, 0.05, -2.2))
-	var length := func(path: PackedVector3Array) -> float:
-		var total := 0.0
-		for i in range(1, path.size()): total += path[i - 1].distance_to(path[i])
-		return total
-	var student_way: float = length.call(NavigationServer3D.map_get_path(map, near_side, far_side, true, 3))
-	var guard_way: float = length.call(NavigationServer3D.map_get_path(map, near_side, far_side, true, 1))
-	print("through a low gap: student %.1f m, guard %.1f m" % [student_way, guard_way])
-	check(guard_way > student_way + 8.0, "the guard cannot follow under a low gap")
-	check(not player.can_fit(low.to_global(Vector3(0, 0.05, 0)), player.STAND_HEIGHT), "nobody stands up under the boards")
-	# Sprint, C: the slide carries the player right through.
-	hunter.global_position = Vector3(-50, 0.05, 60)
 	hunter.set_physics_process(false)
-	player.global_position = low.to_global(Vector3(0, 0.05, 2.4))
-	player.rotation.y = low.global_rotation.y
-	player.camera.rotation = Vector3.ZERO
-	await physics_frame
-	player.velocity = -player.global_basis.z * player.RUN_SPEED
-	player._start_slide()
-	while player.slide_time > 0.0:
-		await physics_frame
-		player._tick_slide(1.0 / 60.0)
-	var under: float = low.to_local(player.global_position).z
-	check(under < 0.6, "a slide carries the player under the boards (now %.2f m along)" % -under)
-	player.set_crouching(true, true)
-	for i in range(90):
-		player.velocity = -player.global_basis.z * player.CROUCH_SPEED
-		player.move_and_slide()
-		await physics_frame
-	check(low.to_local(player.global_position).z < -0.8, "and crawling gets them out the other side")
-	player.set_crouching(false, true)
-
-	# He boards up a gap he saw used: crawling stops, E for five seconds or a slide at a cost.
-	var course: Node3D = school.kiting
-	course.seen_used[low] = true
-	hunter.set_physics_process(true)
-	hunter.state = hunter.State.ROAM
-	hunter.global_position = low.to_global(Vector3(0.6, 0.05, 1.9))
-	hunter.agent.target_position = hunter.global_position
-	player.global_position = Vector3(-30, 0.05, 66)
-	var boarded := await until(func(): return course.is_boarded(low), 5.0)
-	check(boarded, "passing a gap he saw used, he boards it up")
-	hunter.global_position = Vector3(-50, 0.05, 60)
-	hunter.set_physics_process(false)
-	player.global_position = low.to_global(Vector3(0, 0.05, 2.0))
-	player.rotation.y = low.global_rotation.y
-	player.set_crouching(true, true)
-	for i in range(90):
-		player.velocity = -player.global_basis.z * player.CROUCH_SPEED
-		player.move_and_slide()
-		await physics_frame
-	check(low.to_local(player.global_position).z > 0.5, "the planks stop a crawl")
-	player.set_crouching(false, true)
-	check(course.prompt().contains("Giữ E"), "it says how to get through: " + course.prompt())
-	key(KEY_E, true)
-	var pulled_off := await until(func(): return not course.is_boarded(low), 6.5)
-	key(KEY_E, false)
-	check(pulled_off and course.unboarding == 0.0, "holding E for five seconds pulls the planks off")
-	course.board(low)
-	player.health = 100.0
-	player.invulnerable_time = 0.0
-	player.global_position = low.to_global(Vector3(0, 0.05, 2.4))
-	player.rotation.y = low.global_rotation.y
-	await physics_frame
-	player.velocity = -player.global_basis.z * player.RUN_SPEED
-	player._start_slide()
-	while player.slide_time > 0.0:
-		await physics_frame
-		player._tick_slide(1.0 / 60.0)
-	check(not course.is_boarded(low) and absf(player.health - 75.0) < 0.01, "a slide smashes through for a quarter of the health: %d left" % player.health)
-	player.set_crouching(false, true)
-	player.health = 100.0
-
-	# A real SPACE at a vault window: over and out the other side in half a second.
-	var window: Node3D = school.get_tree().get_nodes_in_group("kiting_vault")[0]
-	hunter.global_position = Vector3(-50, 0.05, 60)
-	hunter.set_physics_process(false)
-	player.global_position = window.to_global(Vector3(0, 0.05, 1.0))
-	player.rotation.y = window.global_rotation.y
-	player.camera.rotation = Vector3.ZERO
-	for i in range(5): await physics_frame
-	# Headless runs cannot hold the mouse captured, which the movement code waits for.
-	var started: bool = player._try_vault()
-	await until(func(): return player.vault_time <= 0.0, 1.5)
-	var side: float = window.to_local(player.global_position).z
-	check(started and side < -0.6, "SPACE at the window vaults it (now %.2f m beyond)" % -side)
-	# 0.2 s into the climb, too late for him to grab.
-	player.global_position = window.to_global(Vector3(0, 0.05, -1.0))
-	player.rotation.y = window.global_rotation.y + PI
-	player._try_vault()
-	var early: bool = hunter._out_of_reach(player)
-	for i in range(15):
-		player._tick_vault(1.0 / 60.0)
-	check(not early and hunter._out_of_reach(player), "after 0.2 s of a climb the player cannot be caught")
-	while player.vault_time > 0.0:
-		player._tick_vault(1.0 / 60.0)
-	player.global_position = Vector3(-30, 0.05, 66)
-
-	# The guard is three times slower over the same sill.
-	hunter.set_physics_process(true)
-	hunter.global_position = window.to_global(Vector3(0, 0.05, 1.6))
-	hunter.agent.target_position = window.to_global(Vector3(0, 0.05, -1.6))
-	hunter.state = hunter.State.REST
-	hunter.rest_left = 6.0
-	var vaulted := await until(func(): return hunter.cross_time > 0.0, 4.0)
-	var took := 0.0
-	while hunter.cross_time > 0.0 and took < 3.0:
-		await physics_frame
-		took += 1.0 / 60.0
-	check(vaulted and took > player.VAULT_SECONDS * 2.5, "the guard climbs over slowly: %.2f s" % took)
-	hunter.chase_time = 12.0
-	hunter._climb(window)
-	check(hunter.chase_time == 0.0, "a climb winds his speed back down to the base")
-	hunter.cross_time = 0.0
 	check(absf(hunter.CHASE_SPEED / player.RUN_SPEED - 1.05) < 0.01, "his base speed is 5%% over a sprint")
-
-	# A shelf tipped into its gap: students vault it, the guard has to drag it clear.
-	var shelf: Node3D = school.get_tree().get_nodes_in_group("kiting_pallet")[0]
-	hunter.state = hunter.State.ROAM
-	hunter.global_position = Vector3(-50, 0.05, 60)
-	player.global_position = shelf.to_global(Vector3(0, 0.05, 1.2 * shelf.inward))
-	player.rotation.y = shelf.global_rotation.y + (0.0 if shelf.inward > 0 else PI)
-	await physics_frame
-	check(school.kiting.prompt().begins_with("E"), "beside a standing shelf: " + school.kiting.prompt())
-	key(KEY_E, true)
-	await physics_frame
-	key(KEY_E, false)
-	await until(func(): return false, 0.6)
-	check(shelf.is_down(), "E tips the shelf into the gap")
-	check(school.kiting.prompt().begins_with("SPACE"), "then it can be vaulted: " + school.kiting.prompt())
-	var over: bool = player._try_vault()
-	await until(func(): return player.vault_time <= 0.0, 1.5)
-	check(over and signf(shelf.to_local(player.global_position).z) != signf(shelf.inward), "a student vaults the fallen shelf")
-	hunter.global_position = shelf.to_global(Vector3(0, 0.05, 2.0 * shelf.inward))
-	hunter.agent.target_position = shelf.to_global(Vector3(0, 0.05, -3.0 * shelf.inward))
-	hunter.state = hunter.State.REST
-	hunter.rest_left = 10.0
-	var halted := await until(func(): return hunter.clear_time > 0.0, 4.0)
-	var cleared_in := 0.0
-	while hunter.clear_time > 0.0 and cleared_in < 5.0:
-		await physics_frame
-		cleared_in += 1.0 / 60.0
-	check(halted and cleared_in > 2.0 and shelf.state == shelf.State.CLEARED, "the guard spends %.1f s dragging it clear" % cleared_in)
-	# Dropped on him, it knocks him back.
-	var second: Node3D = school.get_tree().get_nodes_in_group("kiting_pallet")[1]
-	hunter.state = hunter.State.CHASE
-	hunter.target = player
-	hunter.global_position = second.to_global(Vector3(0, 0.05, 0.4))
-	second.drop(player)
-	check(hunter.state == hunter.State.STAGGER and hunter.stunned, "a shelf dropped on him stuns him")
-	await until(func(): return not hunter.stunned, 4.0)
-	check(hunter.state == hunter.State.CHASE, "and then he is straight back after you")
+	player.global_position = Vector3(-30, 0.05, 66)
 
 	# Right mouse held: the head turns back smoothly, not in one jump, and comes back the same way.
 	player.look_back = 0.0
@@ -290,6 +121,8 @@ func run() -> void:
 	var carried_far := [0.0]
 	var start: Vector3 = friend.global_position
 	var jailed := await until(func():
+		# A friend fights the grip too, and on a long way may win: not in this test.
+		team.member(friend).struggle = 0.0
 		carried_far[0] = maxf(carried_far[0], friend.global_position.distance_to(start))
 		return team.member(friend).status == team.Status.JAILED, 60.0)
 	var held_at: Node3D = team.member(friend).jail
@@ -372,10 +205,17 @@ func run() -> void:
 	team.imprison(other, held_at)
 	check(team.member(other).status == team.Status.OUT and not other.visible, "a catch with under 250 left knocks them out")
 
-	# Everyone held at once: the night is lost.
+	# Everyone locked up at once: the night is lost.
+	# Dragged off, the last one may still break loose: it is over when the door shuts on them.
+	var last: CharacterBody3D
 	for entry in team.members:
 		if entry.status == team.Status.FREE:
-			team.seize(entry.body)
+			last = entry.body
+			team.seize(last)
+			if team.standing() > 0:
+				team.imprison(last, held_at)
+	check(not team.lost, "while the last one is dragged along there is still hope")
+	team.imprison(last, held_at)
 	check(school.survival.finished and not school.survival.won and team.lost, "the whole team caught together loses the night")
 	print("failures ", failures)
 	quit(failures)

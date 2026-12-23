@@ -27,7 +27,15 @@ Mọi thứ đã xóa vẫn còn trong lịch sử git (commit trước `7bcef53
 
 ## Mạch chơi
 
-Tiền truyện ở nhà 19:40 → Đêm 0 (giấc mơ: cài tóc → gương vỡ → tủ côn trùng → gương cầm tay → trốn và bám theo bác bảo vệ → chụp giấy tờ ở B-302 → lẻn ra → phá cửa phòng kỹ thuật → đường hầm → bể nước) → tỉnh dậy 05:52 → Ngày 1 ở khu phố → Đêm 1 cả nhóm trốn bác bảo vệ tới 06:00 → giấc mơ → Ngày 2 ở trường (06:30 từ nhà, học, nghỉ trưa, thảo luận) → buổi tối ở thị trấn → Đêm 2. Thứ tự chương trong `scripts/game_progress.gd`.
+Năm chương, thứ tự trong `scripts/game_progress.gd`:
+
+1. **Trở về:** khu phố, căn nhà mới, 19:40 đi ngủ.
+2. **Giấc mơ:** một ngày đi học → 22:30 lẻn vào trường (cài tóc → gương vỡ → tủ côn trùng → gương cầm tay → trốn và bám theo bác bảo vệ → chụp giấy tờ ở B-302 → lẻn ra → phá cửa phòng kỹ thuật → đường hầm → bể nước) → mặt nước.
+3. **Tỉnh giấc:** 05:52 ở nhà → khu phố.
+4. **Hành động (Đêm chính):** đêm duy nhất ở trường thật, gộp từ Đêm 1 và Đêm 2 cũ → màn kết → menu.
+5. **Sự thật:** đang khóa, để dành đồng cỏ cho đoạn kết.
+
+Ngoài mạch chơi: buổi sáng đi bộ tới trường và buổi tối ở thị trấn (`school_morning.gd`, `school_evening.gd`, chỉ test mở), Đêm 1 cũ trốn tới 06:00 (chỉ còn ở Chơi mạng), đồng cỏ. Các mục bên dưới viết theo từng đợt làm nên còn tên cũ: "Đêm 0" là Giấc mơ, "Đêm 2" là Đêm chính, "Ngày 2" là ngày đi học trong Giấc mơ.
 
 ## Giấc mơ mặt nước (2026-11-14)
 
@@ -48,7 +56,7 @@ R xếp lại bảng của đảo hiện tại. Rơi xuống vực thì về đ�
 
 ## Giấc mơ đồng cỏ (2026-11-14)
 
-Thắng Đêm 1, bấm Enter ("Về nhà ngủ") là vào `scenes/dream_meadow.tscn`, chương "Đêm 1 · Đồng cỏ". Kết màn: qua cửa nhà trên hành tinh về lại đồng cỏ tối, nằm lên giường lần hai thì sang `town.tscn`.
+(Hiện đã rút khỏi mạch chơi, để dành cho chương "Sự thật".) Trước đây thắng Đêm 1 cũ, bấm Enter ("Về nhà ngủ") là vào `scenes/dream_meadow.tscn`. Kết màn: qua cửa nhà trên hành tinh về lại đồng cỏ tối, nằm lên giường lần hai thì sang `town.tscn`.
 
 - Mở đầu trong tối: đồng cỏ đồi lượn dưới trời u ám, chỉ có một chỗ sáng ở xa 90 m, nơi các tia sáng ánh cầu vồng rọi xuống một cái cây và một cái giường. Hàng cột điện đi xa dần vào sương.
 - Tia sáng (`meadow_beam.gdshader`): 12 dải quad luôn xoay mặt về phía mắt, sáng theo hình chuông ngang dải, đáy mềm theo depth buffer nên hòa vào cỏ, không còn cạnh hay góc. Quầng sáng trên cỏ là một Decal tròn mờ dần, chỉ chiếu lớp 1; cây và giường đặt ở lớp 2 để không bị hắt xám.
@@ -148,7 +156,7 @@ Màn hình đầu đổi tên thành **Dream School** (chơi chữ). Bỏ hẳn 
 
 ## Ngày 2 · Ở trường (2026-12-19)
 
-Chương mới giữa giấc mơ đồng cỏ và Đêm 2 (`day2` trong `game_progress.gd`, meta `school_day`). Lời thoại, manh mối, tin đồn và truyện tranh đều là **chữ giữ chỗ** trong `data/school_day.json`; người dùng sẽ tự viết. Câu hỏi các môn ở `data/class_questions.json` (6 môn × 8 câu, đáp án đúng đứng đầu, game tự xáo).
+Giờ là phần đầu của chương Giấc mơ, tan học là sang 22:30 lẻn vào trường; bước 7 trở đi (buổi tối ở thị trấn) đã rút khỏi mạch chơi (`day2` trong `game_progress.gd`, meta `school_day`). Lời thoại, manh mối, tin đồn và truyện tranh đều là **chữ giữ chỗ** trong `data/school_day.json`; người dùng sẽ tự viết. Câu hỏi các môn ở `data/class_questions.json` (6 môn × 8 câu, đáp án đúng đứng đầu, game tự xáo).
 
 Mạch chơi theo bản flow người dùng gửi (PART 2–12), người chơi tự đi hết. Tên nhân vật giữ nguyên. Mọi lời thoại lấy qua `day_state.line(story, key, about)`; khóa chưa viết thì hiện `[lời thoại giữ chỗ · about]`. Theo yêu cầu (2026-12-19), mọi lời thoại, manh mối, tin nghe lỏm, trang truyện và việc phụ đã có **bản viết tạm** bám theo mô tả của từng khóa (`"lines"` và các mục trong `data/school_day.json`), không còn chữ giữ chỗ trong game. Người dùng sửa thẳng trong file, không cần sửa code. Chân dung trong hộp thoại đổi theo người nói (`town_choices.talk`, dòng `[tên, lời, look]`; `day_state.LOOKS`). Danh sách 85 khóa cần viết nằm ở `"_lines_keys"` trong `data/school_day.json`, lời viết xong bỏ vào `"lines"`.
 
@@ -164,14 +172,13 @@ Mạch chơi theo bản flow người dùng gửi (PART 2–12), người chơi 
    - *Không đi*: không phải chọn gì thêm, đi tự do tới 17:30.
 6. **Sau giờ học**: các CLB đông nhất. **Xe buýt đưa đón đỗ ngoài cổng** (`SCHOOL_BUS`). E ở cổng (`BUS_GATE`) để lên xe về Bến Trầu; 17:30 thì tự về.
 7. **17:30 thị trấn** (`school_evening.gd`): làm thêm (giao hàng, cà phê, sửa đồ ở chợ, sắp sách ở sạp sách). **20:30 họp nhóm** trước quán nước (hoặc nhắn qua điện thoại tới 21:30): chia sẻ manh mối (tất cả / đã kiểm chứng / giữ lại / hỏi từng người), rồi chọn *tối nay* hay *để khi khác* (`night_plan`, cờ `night2_*`). *Tối nay*: 22:00 vào cổng là Đêm 2. *Để khi khác*: cổng khóa, về ngủ sang ngày sau.
-8. **Khéo léo** làm bước chân ở Đêm 2 nhẹ hơn, tối đa 30% (`player.quiet_skill`).
 
 Dữ liệu lưu thêm trong `night_gear` (`day_state.gd`): `knowledge`, `flags`, `relations`, `notes` (ghi chú, có cờ đã kiểm chứng), `today_subjects`.
 
 **Việc phụ khi đi làm thêm** (`scripts/town/job_events.gd`, gọi từ `town_world.job_done`):
 - Sau mỗi ca: 60% có một việc phụ (ca đầu luôn có). Việc phụ hiện là một dòng mục tiêu riêng, mỗi loại một lần mỗi ngày.
   - *cụ ông* trước bưu điện: dắt qua đường hoặc chỉ chỗ có vạch.
-  - *du côn* ở Góc Cờ: lên tiếng (chắc thành công khi khéo léo ≥ 2 hoặc kiến thức ≥ 4) hoặc gọi bác dân phòng (10 phút).
+  - *du côn* ở Góc Cờ: lên tiếng (chắc thành công khi kiến thức ≥ 4) hoặc gọi bác dân phòng (10 phút).
   - *mất ví ở chợ*: xem hiện trường, hỏi 3 người. Đặc điểm sinh ngẫu nhiên, chỉ thủ phạm khớp đủ 3. Hai lần đoán, đúng thì +5$.
 - Sau mỗi ca: 40% nghe được thông tin ẩn về vụ án (ca đầu luôn có), ghi vào ghi chú `job_info_1..4` ở dạng **chưa kiểm chứng**.
 - Cụ ông dùng `Male_Adult_14:grey`: hậu tố `:grey` trong `town_person.gd` làm bạc tóc bằng shader, vì bộ Rocketbox không có người già.
@@ -191,7 +198,7 @@ Giao diện ban ngày dùng chung kiểu UI của cả game (bản ở PR gần 
 
 `day_hud.gd` (kế thừa `cement_hud.gd`, nên phần mục tiêu, mẹo, dấu chỉ đường giống Đêm 2):
 - góc phải trên: giờ như HUD đêm, dòng "Ngày n · tiết hiện tại", thời khóa biểu trong khung tối kiểu bảng phím (T để thu gọn);
-- dưới trái: ví, khéo léo, manh mối, thanh thể lực (tia sét + thanh xám như ban đêm);
+- dưới trái: ví, kiến thức, manh mối, thanh thể lực (tia sét + thanh xám như ban đêm);
 - bảng phím bên phải (`key_hints.gd`) hiện phím ban ngày, ẩn khi đang mở quiz/card/phiếu/cờ.
 
 Card (`day_card.gd`), câu hỏi trên lớp (`class_quiz.gd`) và phiếu thực hành (`circuit_puzzle.gd`) là khung tối như bảng lựa chọn của truyện; phiếu thực hành giữ lưới mờ và sơ đồ mạch. Màn chuyển tiết là chữ kem trên nền đen như banner thị trấn.
@@ -274,12 +281,12 @@ Qua: map, annex, progression (104), tunnel (56), chute, opening, night_one (60),
 
 Đỏ:
 - `validate_runtime.gd`: đọc `MultiMesh.placements` không tồn tại; lỗi có từ trước đợt dọn.
-- `validate_chess_play.gd`: 7 kiểm tra click bàn cờ trượt khi chạy headless. Code cờ không bị đụng tới trong đợt dọn; chưa xác minh trên commit cũ.
 
 ## Việc còn lại
 
 - Người dùng viết cốt truyện mới; sau đó thêm chat (`home_story.gd`), bài đăng (`data/social_posts.json`, `data/soichi_posts.json`), bài báo, bằng chứng (`data/evidence.json`).
-- Thoại của Bảy Rô (`scripts/caro/caro_people.gd`, `REVEAL`) và Thầy Khải (`scripts/chess/chess_people.gd`, `LORE`) vẫn nói về An bị bắt nạt năm 2009; đã bỏ phần siêu nhiên, giữ chờ cốt truyện mới.
+- Thoại của Bảy Rô (`scripts/caro/caro_people.gd`, `REVEAL`) vẫn nói về An bị bắt nạt năm 2009; đã bỏ phần siêu nhiên, giữ chờ cốt truyện mới.
+- Minigame cờ vua (ba đối thủ, Thầy Khải và đoạn thoại `LORE`) đã bị gỡ (2026-12-14). Bàn cờ ở Góc Cờ, quán trà và menu chỉ còn là trang trí, vẫn dùng `scripts/chess/chess_rules.gd` + `chess_table.gd`. Code cũ còn trong git history.
 - Kênh điện thoại: dựng tay cầm gyro/rung cho minigame.
 - `school_runtime.tscn` còn metadata `realm_placements` cũ của các batch nội thất; vô hại, sẽ mất khi sinh lại runtime bằng `tools/optimize_map.gd` sau khi sửa `tools/runtime_optimizer.gd`.
 - Thêm preset Windows; web cần màn hình thông báo riêng tư và nút tắt web thật trước khi cho người ngoài chơi.

@@ -88,8 +88,8 @@ func run() -> void:
 	fresh.money = 10
 	Gear.write(fresh)
 	var index := Progress.index_of("day2")
-	check(index > Progress.index_of("meadow") and index < Progress.index_of("cement"), "Ngày 2 sits between the meadow and Night 2")
-	check(index >= 0 and Progress.CHAPTERS[index].get("meta", "") == "school_day" and Progress.METAS.has("school_day"), "Ngày 2 enters the school with its own meta")
+	check(index >= 0 and index == Progress.index_of("night0") and Progress.CHAPTERS[index].part == "day2", "The school day opens the dream chapter, Night 0's")
+	check(Progress.PARTS.day2[1] == "res://scenes/school_runtime.tscn" and Progress.PARTS.day2[2] == "school_day" and Progress.METAS.has("school_day"), "It enters the school with its own meta")
 	var bank := SchoolDay.load_bank()
 	var ids := []
 	var sound := true
@@ -357,7 +357,7 @@ func part_two(school: Node3D, day: Node, player: CharacterBody3D) -> void:
 		await wait_card(day)
 		await pick(day, card_index(day, part))
 	await wait_card(day)
-	check(day.lab_done and State.has(day.gear, "circuit_repair_completed") and int(day.gear.money) == money + SchoolDay.LAB_PAY and int(day.gear.skill) == 1, "The circuit runs: +%d$, +1 khéo léo" % SchoolDay.LAB_PAY)
+	check(day.lab_done and State.has(day.gear, "circuit_repair_completed") and int(day.gear.money) == money + SchoolDay.LAB_PAY, "The circuit runs: +%d$" % SchoolDay.LAB_PAY)
 	check(day.lab.bulbs.all(func(b: MeshInstance3D) -> bool: return b.material_override != null and b.material_override.emission_enabled), "The bench's bulbs light up")
 	await pick(day, 0)
 	# Chess.
@@ -417,7 +417,6 @@ func part_two(school: Node3D, day: Node, player: CharacterBody3D) -> void:
 	var kept := Gear.read()
 	check(int(kept.knowledge) == int(day.gear.knowledge) and kept.notes.size() == day.gear.notes.size() and State.has(kept, "comics_completed"), "Flags, kiến thức and notes are saved (%d notes)" % kept.notes.size())
 	# Home.
-	var skill: int = int(day.gear.skill)
 	# Saying no instead: nothing more to choose, free to go.
 	var feet := player.global_position
 	day.hangout = "asked"
@@ -426,14 +425,12 @@ func part_two(school: Node3D, day: Node, player: CharacterBody3D) -> void:
 	await frames(10)
 	check(day.hangout == "no" and day.step == SchoolDay.Step.AFTER and not day.card.is_open() and player.global_position.distance_to(feet) < 0.5, "Không đi: no more choices, still free where he is")
 	day.go_home()
-	var town: Node = null
+	var night: Node = null
 	for i in range(2000):
 		# Through the loading card (loading_screen.gd): up to 40 s.
 		await create_timer(0.02).timeout
 		if current_scene != null and current_scene != school:
-			town = current_scene
+			night = current_scene
 			break
-	check(town != null and has_meta("school_evening") and not has_meta("school_day"), "Out of the gate into the town's evening")
-	if town != null:
-		await frames(10)
-		check(town.get("school_evening") != null and town.minutes >= 17 * 60 + 30 and int(town.story.gear.skill) == skill, "17:30 or later in the town (%s), the day's khéo léo with it" % town.clock_text())
+	# The day is the start of the dream: after school the school itself is loaded again for Night 0.
+	check(night != null and night.scene_file_path == "res://scenes/school_runtime.tscn" and not has_meta("school_day") and not has_meta("school_evening"), "After school: back into the school for Night 0, not the town")

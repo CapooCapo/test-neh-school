@@ -1,7 +1,7 @@
 extends SceneTree
 # The principal's computer (scripts/cement/principal_computer.gd + principal_pc.gd): the text
 # file loads, the monitor on the desk asks for E without hiding the drawer, the desktop opens
-# with its four icons and the browser already on its page, every icon opens its window, the
+# with its six icons and the browser already on its page, every icon opens its window, the
 # recycle bin lists the photos and one opens in the viewer, windows raise and close, and Esc
 # or close() puts the computer away. Nothing is written to user://.
 # godot --headless --path . --fixed-fps 60 --script tools/validate_principal_pc.gd
@@ -76,7 +76,7 @@ func run() -> void:
 	computer.use.interact(player)
 	await process_frame
 	check(pc.is_open() and computer.ui_open(), "E opens the desktop")
-	check(pc.icons.size() == 4 and pc.icons.has("computer") and pc.icons.has("documents") and pc.icons.has("trash") and pc.icons.has("browser"), "Four desktop icons")
+	check(pc.icons.size() == 6 and pc.icons.has("photos") and pc.icons.has("floppy") and pc.icons.has("computer") and pc.icons.has("documents") and pc.icons.has("trash") and pc.icons.has("browser"), "Six desktop icons")
 	var names: Array = []
 	for id in pc.icons: names.append(pc.icons[id].get_node("Name").text)
 	check(names.has("Máy tính") and names.has("Thùng rác") and names.has("Yà Hú"), "Icon names: " + ", ".join(names))

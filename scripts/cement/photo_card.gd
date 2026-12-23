@@ -1,11 +1,9 @@
 extends Control
-# A thing held up to the eye over the paused game:
-# - "photo": the print from the safe; Space or a click turns it over to the date on the back.
-# - "paper": the folded note with the safe's code.
+# The print from the safe, held up to the eye over the paused game; Space or a click turns it over
+# to the date on the back.
 signal closed
 
 const HAND := preload("res://assets/fonts/SedgwickAveDisplay-Regular.ttf")
-var mode := ""
 var showing_back := false
 var flip := 1.0
 var flip_goal := 1.0
@@ -14,8 +12,6 @@ var card: Control
 var front: TextureRect
 var back: ColorRect
 var back_text: Label
-var paper: ColorRect
-var paper_text: Label
 var title: Label
 var help: Label
 
@@ -55,29 +51,6 @@ func setup() -> void:
 	card.add_child(back)
 	back_text = _hand_label(64, Color(0.12, 0.14, 0.32))
 	back.add_child(back_text)
-	paper = ColorRect.new()
-	paper.color = Color(0.94, 0.92, 0.84)
-	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(paper)
-	# The folds the note was kept in.
-	for vertical in [true, false]:
-		var fold := ColorRect.new()
-		fold.color = Color(0.75, 0.72, 0.64, 0.6)
-		fold.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fold.set_anchors_preset(Control.PRESET_CENTER)
-		if vertical:
-			fold.anchor_top = 0
-			fold.anchor_bottom = 1
-			fold.offset_left = -1
-			fold.offset_right = 1
-		else:
-			fold.anchor_left = 0
-			fold.anchor_right = 1
-			fold.offset_top = -1
-			fold.offset_bottom = 1
-		paper.add_child(fold)
-	paper_text = _hand_label(96, Color(0.1, 0.1, 0.12))
-	paper.add_child(paper_text)
 	title = _label(24, Color(1.0, 0.92, 0.78))
 	help = _label(15, Color(0.85, 0.83, 0.78))
 	add_child(title)
@@ -111,7 +84,6 @@ func is_open() -> bool:
 	return visible
 
 func open_photo(texture: Texture2D, date: String) -> void:
-	mode = "photo"
 	front.texture = texture
 	back_text.text = date
 	showing_back = false
@@ -119,13 +91,6 @@ func open_photo(texture: Texture2D, date: String) -> void:
 	flip_goal = 1.0
 	title.text = "Tấm ảnh trong két sắt"
 	help.text = "Space / chuột trái: lật ảnh      Esc / E: cất ảnh"
-	_open()
-
-func open_paper(code: String) -> void:
-	mode = "paper"
-	paper_text.text = code
-	title.text = "Mẩu giấy gấp tư"
-	help.text = "Esc / E: cất đi"
 	_open()
 
 func _open() -> void:
@@ -140,29 +105,20 @@ func close() -> void:
 	closed.emit()
 
 func turn_over() -> void:
-	if mode != "photo": return
 	showing_back = not showing_back
 	flip_goal = -1.0 if showing_back else 1.0
 
 func _layout() -> void:
 	var view := get_viewport_rect().size
-	card.visible = mode == "photo"
-	paper.visible = mode == "paper"
-	if mode == "photo":
-		var h := minf(view.y - 220.0, (view.x * 0.7) * 2.0 / 3.0)
-		var w := h * 1.5
-		card.size = Vector2(w, h)
-		card.pivot_offset = card.size * 0.5
-		card.position = (view - card.size) * 0.5 + Vector2(0, 10)
-		var shown_back := flip < 0.0
-		front.visible = not shown_back
-		back.visible = shown_back
-		card.scale = Vector2(maxf(absf(flip), 0.02), 1.0)
-		card.get_node("Border").visible = true
-	else:
-		paper.size = Vector2(420, 300)
-		paper.position = (view - paper.size) * 0.5
-		paper.rotation = 0.03
+	var h := minf(view.y - 220.0, (view.x * 0.7) * 2.0 / 3.0)
+	var w := h * 1.5
+	card.size = Vector2(w, h)
+	card.pivot_offset = card.size * 0.5
+	card.position = (view - card.size) * 0.5 + Vector2(0, 10)
+	var shown_back := flip < 0.0
+	front.visible = not shown_back
+	back.visible = shown_back
+	card.scale = Vector2(maxf(absf(flip), 0.02), 1.0)
 	title.position = Vector2(0, 40)
 	title.size = Vector2(view.x, 40)
 	help.position = Vector2(60, view.y - 90)

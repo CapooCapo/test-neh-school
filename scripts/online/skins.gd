@@ -39,6 +39,11 @@ static func host_port() -> Array:
 			return split_host(saved)
 	return [DEFAULT_HOST, DEFAULT_PORT]
 
+# A server named by hand is used as it is: the cloud's own is neither asked about nor woken.
+static func named_by_hand() -> bool:
+	var cfg := ConfigFile.new()
+	return OS.get_environment("NEH_GAME_SERVER").strip_edges() != "" or cfg.load("user://neh_cloud.cfg") == OK and str(cfg.get_value("cloud", "game_server", "")).strip_edges() != ""
+
 static func split_host(text: String) -> Array:
 	var host := text
 	var port := DEFAULT_PORT

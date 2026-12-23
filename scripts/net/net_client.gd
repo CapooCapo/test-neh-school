@@ -3,6 +3,11 @@ extends Node
 ## Lives at /root/NetClient with NetRpc as its child on both the game client and the server, so
 ## the RPC node path (/root/NetClient/NetRpc) is the same on both ends.
 
+# How long the other end may be silent (ms: least, most) before the line counts as dead. Both ends
+# stop dead while they load the school, and over a fast line ENet would give up after 5 s of that.
+const LOADING_PATIENCE := Vector2i(60000, 90000)
+const PLAYING_PATIENCE := Vector2i(8000, 20000)
+
 signal connected()
 signal connect_failed(message: String)
 signal disconnected(reason: String)
@@ -22,6 +27,7 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_failed)
 	multiplayer.server_disconnected.connect(_on_disconnected)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
+	multiplayer.peer_connected.connect(func(peer_id: int): be_patient(peer_id, true))
 
 func start_server(port: int, max_peers := 16) -> bool:
 	is_server = true
@@ -47,6 +53,14 @@ func connect_to(host: String, port: int) -> void:
 
 func is_connected_to_server() -> bool:
 	return peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+func be_patient(peer_id: int, loading: bool) -> void:
+	if peer == null or not multiplayer.get_peers().has(peer_id):
+		return
+	var line := peer.get_peer(peer_id)
+	if line != null:
+		var span := LOADING_PATIENCE if loading else PLAYING_PATIENCE
+		line.set_timeout(32, span.x, span.y)
 
 func close() -> void:
 	if peer != null:

@@ -61,10 +61,7 @@ func go_through(door: Node3D, to: String) -> bool:
 
 func run() -> void:
 	var progress := preload("res://scripts/game_progress.gd")
-	var night := progress.index_of("night1")
-	check(progress.index_of("meadow") == night + 1, "the meadow is the chapter after Night 1")
-	var world_source: String = (load("res://scripts/world.gd") as GDScript).source_code
-	check(world_source.contains("res://scenes/dream_meadow.tscn"), "winning Night 1 goes home to sleep, into the meadow")
+	check(not progress.unlocked(progress.index_of("meadow")), "the meadow is kept for the endgame: Sự thật, still locked")
 	change_scene_to_file("res://scenes/dream_meadow.tscn")
 	await frames(3)
 	meadow = current_scene

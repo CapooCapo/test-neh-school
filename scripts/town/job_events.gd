@@ -199,7 +199,7 @@ func _road_width() -> float:
 
 func _bullies() -> void:
 	var g := gear()
-	var bold := int(g.get("skill", 0)) >= 2 or int(g.get("knowledge", 0)) >= 4
+	var bold := int(g.get("knowledge", 0)) >= 4
 	var picked: int = await choices.card(TITLES.bullies, line("bullies_scene", "hai thanh niên chặn một em nhỏ đòi tiền"), [
 		"Lên tiếng can ngăn" + ("" if bold else " (dễ không ăn thua)"),
 		"Gọi bác dân phòng (mất %d phút)" % WARDEN_MINUTES, "Bỏ đi"])

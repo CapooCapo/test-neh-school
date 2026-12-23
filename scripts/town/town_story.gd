@@ -77,7 +77,6 @@ func setup(town: Node3D) -> void:
 	world.add_child(chess_table)
 	chess_table.global_transform = Transform3D(frame.basis, frame * Vector3(0, 0.68, 1.7))
 	chess_table.lay(preload("res://scripts/chess/chess_rules.gd").new().board)
-	world.add_interaction(chess_table.global_position, "Chơi cờ", open_chess)
 	_place_baro(frame)
 	muoi_gio = preload("res://scripts/town/muoi_gio.gd").new()
 	add_child(muoi_gio)
@@ -89,13 +88,6 @@ func open_shop() -> void:
 	view = preload("res://scripts/town/town_shop.gd").new()
 	world.hud.add_child(view)
 	view.setup(gear, close)
-
-func open_chess() -> void:
-	world.player.enabled = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	view = preload("res://scripts/chess/chess_view.gd").new()
-	world.hud.add_child(view)
-	view.setup(world, self, chess_table)
 
 # Day 1: Bảy Rô waits beside the chess board, as he wrote on Tili, and guards the way to Night 1.
 func _place_baro(frame: Transform3D) -> void:
@@ -263,5 +255,5 @@ func _gate_label() -> String:
 		return "Vào trường · Đi học"
 	if world.get_tree().has_meta("school_evening"):
 		# Until the evening meeting decides (school_evening.gd), the gate only gives a hint.
-		return {"later": "Cổng trường đã khóa", "tonight": "Vào trường cùng nhóm · Đêm 2"}.get(str(gear.get("night_plan", "")), "Cổng Trường NEH")
+		return {"later": "Cổng trường đã khóa", "tonight": "Vào trường cùng nhóm"}.get(str(gear.get("night_plan", "")), "Cổng Trường NEH")
 	return "Vào trường · Bắt đầu đêm"

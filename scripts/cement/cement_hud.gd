@@ -50,7 +50,7 @@ func setup(school: Node3D) -> void:
 	tip.offset_top = -150
 	tip.offset_bottom = -116
 	add_child(tip)
-	# Held breath, under the shed's bench.
+	# The camera hack's progress.
 	breath_box = VBoxContainer.new()
 	breath_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	breath_box.offset_left = -220
@@ -120,7 +120,8 @@ func show_tip(text: String, seconds := 4.5) -> void:
 	tip.text = text
 	tip_time = seconds
 
-# How much breath is left (0-1) and what to do; below 0 hides it.
+# The camera hack's progress (0-1) and what to do; below 0 hides it. A held breath has the small
+# bar in compact_hud.gd.
 func show_breath(amount: float, text: String) -> void:
 	breath_box.visible = amount >= 0.0
 	breath_bar.value = maxf(amount, 0.0)

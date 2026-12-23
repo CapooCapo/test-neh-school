@@ -103,6 +103,8 @@ var inventory: Array[String] = ["torch", "camera", "chalk", "chalk", "chalk", ""
 # Night 0: Peter photographs with his own phone; it works exactly like the camera (Night 1 keeps the camera).
 var camera_is_phone := false
 var selected_slot := 0
+# A slot nothing but its own item goes into: Night 1 keeps one free for the axe. -1: none.
+var reserved_slot := -1
 # selected_slot while nothing is in hand (item put away with its number key).
 const EMPTY_HANDS := -1
 var chalk_charging := false
@@ -137,6 +139,9 @@ var jump_held := false # Jump on the press only, not while Space stays down afte
 var airborne_time := 0.0
 # Right click toggles the viewfinder; the shutter only fires through it.
 var camera_aiming := false
+# How far the phone is zoomed in while aiming in Night 1 (the wheel); 1 is the eye's own view.
+const PHONE_ZOOM_MAX := 4.0
+var phone_zoom := 1.0
 @onready var camera: Camera3D = $Camera3D
 @onready var flashlight: SpotLight3D = $Camera3D/Flashlight
 
@@ -162,11 +167,11 @@ func add_item(kind: String) -> bool:
 		return false
 	if kind in ["torch", "crank", "camera"] and inventory.has(kind):
 		return false
-	var slot := inventory.find("")
-	if slot < 0:
-		return false
-	inventory[slot] = kind
-	return true
+	for slot in range(BAG_SIZE):
+		if inventory[slot].is_empty() and slot != reserved_slot:
+			inventory[slot] = kind
+			return true
+	return false
 
 func select_slot(slot: int) -> void:
 	if slot < EMPTY_HANDS or slot >= BAG_SIZE:
@@ -264,19 +269,30 @@ func pump_crank() -> bool:
 func take_photo() -> bool:
 	if not can_use_item() or selected_item() != "camera" or is_hidden():
 		return false
-	if battery < PHOTO_COST:
-		get_parent().notify("Máy ảnh cần 20% pin")
+	# The phone has a battery of its own: the torch running flat must not block the night's sheet.
+	var sheet: bool = _phone_night() and get_parent().cement_night.torn.in_frame()
+	if battery < PHOTO_COST and not sheet:
+		get_parent().notify(item_name("camera") + " cần 20% pin")
 		return false
 	if not get_parent().camera_flash.trigger():
 		return false
-	battery -= PHOTO_COST
+	if sheet:
+		get_parent().cement_night.torn.phone_photo()
+	else:
+		battery -= PHOTO_COST
 	flashlight.hide()
 	if get_parent().get("progression") != null:
 		get_parent().progression.photo_taken()
 	return true
 
+func _phone_night() -> bool:
+	return camera_is_phone and get_parent().get("cement_night") != null
+
+func _zooming() -> bool:
+	return camera_aiming and selected_item() == "camera" and _phone_night()
+
 func drop_selected_item() -> bool:
-	if not can_use_item() or is_hidden() or selected_item().is_empty() or selected_item() in ["axe", "can"]:
+	if not can_use_item() or is_hidden() or selected_item().is_empty() or selected_item() in ["axe", "can"] or selected_item() == "camera" and camera_is_phone:
 		return false
 	# A floor ray keeps dropped items reachable and out of walls/closed doors.
 	var forward := -global_basis.z
@@ -353,11 +369,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		release_chalk_charge("key")
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and enabled and (not seized or captive):
-		rotation.y -= event.relative.x * LOOK_SENSITIVITY
+		var turn := LOOK_SENSITIVITY / (phone_zoom if _zooming() else 1.0)
+		rotation.y -= event.relative.x * turn
 		if is_hidden():
 			var forward: float = hidden_spot.rotation.y + PI
 			rotation.y = forward + clampf(wrapf(rotation.y - forward, -PI, PI), -0.65, 0.65)
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * LOOK_SENSITIVITY, -1.35, 1.35)
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * turn, -1.35, 1.35)
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and can_use_item():
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if not held_visual.fire_finger_gun() and (selected_item() != "camera" or camera_aiming and held_visual.camera_raised()):
@@ -367,8 +384,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			# head back (_process).
 			if selected_item() == "camera":
 				camera_aiming = not camera_aiming and not is_hidden()
+				phone_zoom = 1.0
 			else:
 				pump_crank()
+		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and _zooming():
+			phone_zoom = clampf(phone_zoom * (1.15 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1 / 1.15), 1.0, PHONE_ZOOM_MAX)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			cycle_item(-1)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -498,7 +518,7 @@ func _physics_process(delta: float) -> void:
 	startle = maxf(0, startle - delta * 1.7)
 	camera.position.x = sin(startle * 51) * startle * 0.015 + sin(step_time) * BOB_SWAY * bob_amount + lean_offset + LOOK_BACK_SHIFT * look_back_eased
 	camera.rotation.z = -sin(step_time) * BOB_ROLL * bob_amount - lean * LEAN_ROLL + sin(look_back_eased * PI) * LOOK_BACK_ROLL
-	camera.fov = lerpf(camera.fov, (79.0 if running else 73.0) + startle * 4, delta * 5.0)
+	camera.fov = lerpf(camera.fov, ((79.0 if running else 73.0) + startle * 4) / (phone_zoom if _zooming() else 1.0), delta * (12.0 if _zooming() else 5.0))
 
 func recovery() -> float:
 	return 1.0 - fatigue * FATIGUE_GRIP
@@ -509,6 +529,9 @@ func _being_chased() -> bool:
 	return hunter != null and hunter.target == self and hunter.state in [hunter.State.CHASE, hunter.State.STRIKE]
 
 func _tick_fatigue(delta: float, regained: float) -> void:
+	# Fatigue was there to end the rings run round the yards; a night on the game server has none.
+	if get_parent().get("online_play") != null:
+		return
 	if _being_chased():
 		unchased = 0.0
 		fatigue = minf(1.0, fatigue + delta * FATIGUE_PER_SECOND + regained * FATIGUE_PER_STAMINA)
@@ -648,10 +671,8 @@ func _tick_lean(delta: float) -> void:
 func is_hidden() -> bool:
 	return is_instance_valid(hidden_spot)
 
-# Khéo léo (earned at part-time jobs, Ngày 2 onwards) softens every step, up to 30% at 10.
-var quiet_skill := 0
 func movement_noise(running: bool, quiet: bool) -> float:
-	return (2.0 if quiet else (18.0 if running else 6.0)) * (1.0 - minf(0.3, quiet_skill * 0.03))
+	return 2.0 if quiet else (18.0 if running else 6.0)
 
 func tick_survival(delta: float, wants_hold: bool, by_mic := false) -> void:
 	crank_kick = maxf(0.0, crank_kick - delta * 6.0)
@@ -791,6 +812,7 @@ func reset_survival() -> void:
 	breath = 100
 	inventory.assign(["torch", "camera", "chalk", "chalk", "chalk", ""])
 	camera_is_phone = false
+	reserved_slot = -1
 	seized = false
 	selected_slot = 0
 	saved_flashlight = false

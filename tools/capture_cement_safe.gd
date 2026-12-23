@@ -1,6 +1,5 @@
 extends SceneTree
-# The note, the safe and the photo, photographed: the note behind the screw, the note read, the
-# safe seen from the hole, the keypad, the safe open with the photo in it, the photo and its back.
+# The safe and the photo, photographed: the scrap of paper in the drawer, the safe seen from the hole, the keypad, the safe open with the photo in it, the photo and its back.
 # godot --path . --fixed-fps 60 --resolution 1280x720 --script tools/capture_cement_safe.gd
 const OldPhoto := preload("res://scripts/cement/old_photo.gd")
 const CementSafe := preload("res://scripts/cement/cement_safe.gd")
@@ -22,6 +21,9 @@ func look(player: CharacterBody3D, from: Vector3, at: Vector3, eye := 1.62) -> v
 	player.camera.rotation = Vector3(atan2(at.y - from.y - eye, Vector2(flat.x, flat.z).length()), 0, 0)
 
 func run() -> void:
+	# The last screen pays into the save: the real one is put back after.
+	var gear_path: String = preload("res://scripts/night_gear.gd").PATH
+	var backup := FileAccess.get_file_as_bytes(gear_path)
 	set_meta("cement_night", true)
 	var school: Node3D = load("res://scenes/school_runtime.tscn").instantiate()
 	root.add_child(school)
@@ -42,7 +44,7 @@ func run() -> void:
 	night.state.axe = true
 	night._apply_state()
 	player.flashlight.show()
-	# The drawer as it is first opened: the old photo and the note side by side.
+	# The drawer as it is first opened: the old photo and the scrap of paper side by side.
 	night.state.photo = false
 	night._toggle_drawer()
 	look(player, Vector3(-21.6, 0.05, -24.6), night.drawer.global_position + Vector3(0.05, -0.3, 0))
@@ -52,9 +54,6 @@ func run() -> void:
 	player.camera.fov = 73
 	night.state.photo = true
 	night._apply_state()
-	safe.take_paper()
-	await shot("docs/cement-note-read.png")
-	safe.card.close()
 	night.state.wall = true
 	night._apply_state()
 	look(player, Vector3(-33.8, 0.05, -43.2), CementSafe.SAFE_AT + Vector3(0, 0.4, 0))
@@ -77,4 +76,8 @@ func run() -> void:
 	safe.card.close()
 	await create_timer(5.0).timeout
 	await shot("docs/cement-end.png")
+	if backup.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(gear_path))
+	else:
+		FileAccess.open(gear_path, FileAccess.WRITE).store_buffer(backup)
 	quit()

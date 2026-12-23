@@ -75,11 +75,14 @@ func begin_prologue() -> void:
 func _sleep_into_dream() -> void:
 	step = "dreaming"
 	world.player.enabled = false
+	# Plain black: not the card he came in with.
+	world.show_card("")
 	world.fade.show()
 	world.fade.modulate.a = 0.0
 	await create_tween().tween_property(world.fade, "modulate:a", 1.0, 1.4).finished
-	world.show_card("Đêm đó, Peter lại mơ thấy NEH.")
-	await get_tree().create_timer(2.2).timeout
+	await get_tree().create_timer(0.8).timeout
+	# The dream opens on a school day at NEH (school_day.gd), which turns into Night 0.
+	get_tree().set_meta("school_day", true)
 	get_tree().change_scene_to_file("res://scenes/school_runtime.tscn")
 
 # --- Waking from the dream -----------------------------------------------------------------------
@@ -89,10 +92,11 @@ func wake() -> void:
 	if consent:
 		_start_hub()
 	world.player.global_position = WAKE_SPOT
-	step = "hungry"
+	step = "go_out"
 	world.phone.date_text = "Thứ Bảy, 15 tháng 11"
 	world.phone.fake_new = world.phone.fake.post_count
-	world.goal.text = "Xuống bếp kiếm gì ăn"
+	world.goal.text = "Ra khỏi nhà · Tới khu phố"
+	world.set_exit(_leave_for_town)
 	_install()
 	if OS.get_cmdline_args().has("--script"):
 		return
@@ -105,24 +109,6 @@ func wake() -> void:
 	for line in ["Lại là NEH... lại là cái cài tóc đó.", "An... Hồi đó mình đã thấy hết. Vậy mà mình chỉ biết đứng im.", "Lần này mình sẽ không im lặng nữa. Phải tìm cho ra bằng chứng."]:
 		world.think(line, 4.2)
 		await get_tree().create_timer(4.6).timeout
-	if step == "hungry":
-		world.think("Nhưng trước hết... kiếm gì đó ăn đã.")
-
-# The first thing after waking is breakfast (home_kitchen.gd); only then does the street open up.
-func start_cooking() -> void:
-	step = "cooking"
-	world.kitchen.begin()
-
-func cooked() -> void:
-	step = "carry"
-
-func sat_down() -> void:
-	step = "eating"
-
-func ate() -> void:
-	step = "go_out"
-	world.goal.text = "Ra khỏi nhà · Tới khu phố"
-	world.set_exit(_leave_for_town)
 
 func toggle_phone() -> void:
 	if blocking():
@@ -186,7 +172,7 @@ func step_name() -> String:
 	return step
 
 func blocking() -> bool:
-	return panel != null or world.kitchen.busy
+	return panel != null
 
 func _sound(path: String, volume: float) -> AudioStreamPlayer:
 	var sound := AudioStreamPlayer.new()

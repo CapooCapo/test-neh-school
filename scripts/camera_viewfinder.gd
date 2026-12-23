@@ -72,7 +72,7 @@ func _draw_phone_app(view: Vector2) -> void:
 	draw_arc(swap, 7, -0.4, PI - 0.4, 12, INK, 1.5)
 	draw_arc(swap, 7, PI - 0.4, TAU - 0.4, 12, INK, 1.5)
 	# Bottom centre: zoom stops, 1x chosen.
-	for stop in [[-52, ".5", false], [0, "1x", true], [52, "2", false]]:
+	for stop in [[-52, ".5", false], [0, "%.1fx" % world.player.phone_zoom if world.player.phone_zoom > 1.0 else "1x", true], [52, "2", false]]:
 		var at := Vector2(center.x + stop[0], view.y - 58)
 		draw_circle(at, 21 if stop[2] else 16, Color(0, 0, 0, 0.5))
 		var width := font.get_string_size(stop[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x

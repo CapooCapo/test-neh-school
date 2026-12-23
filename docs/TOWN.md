@@ -9,11 +9,11 @@ Mở `scenes/town.tscn` trong Godot rồi bấm F6, hoặc:
 ```sh
 godot --path . res://scenes/town.tscn
 godot --headless --path . --script tools/validate_town.gd          # map, chuyến xe, cả ngày
-godot --headless --path . --script tools/validate_day_handover.gd  # Enter cuối Đêm 1 sang khu phố
+godot --headless --path . --script tools/validate_day_handover.gd  # Enter cuối Đêm 1 cũ sang khu phố
 godot --path . --script tools/capture_town_play.gd --resolution 1600x900
 ```
 
-Cuối Đêm 1, nếu thắng, Enter sang sáng hôm sau.
+Cuối Đêm 1 cũ (không còn trong mạch chơi), nếu thắng, Enter sang sáng hôm sau.
 
 ## Phím
 
@@ -78,6 +78,7 @@ Người dùng yêu cầu không bắt đi bộ nhàm chán nhưng cũng không 
 | `scripts/town/town_player.gd` | Đi bộ, lái xe, camera |
 | `scripts/town/town_traffic.gd` | Xe chạy theo vòng, người đi bộ |
 | `scripts/town/town_person.gd` | Nhân vật Rocketbox người lớn |
+| `scripts/town/route_guide.gd` | Dẫn đường: tính đường và chỗ rẽ kế tiếp. Điện thoại của Peter thu nhỏ ở góc trái màn hình với app Bản đồ đang dẫn đường (`home_phone.gd` `dock`, `phone_maps.gd` `set_live`); Tab phóng to lại |
 | `scripts/town/town_story.gd` | Ngày 1, thoại, NPC |
 | `scripts/town/town_hud.gd` | La bàn, bản đồ, nhắc phím |
 | `scripts/town/town_sky.gd` | Bốn buổi trong ngày |
@@ -89,7 +90,7 @@ Sửa map ngay trong editor: mở `scenes/town.tscn`, kéo điểm của đườ
 
 ## Buổi sáng
 
-Tạm thời không có cốt truyện hay nhiệm vụ: người chơi đi lại tự do, nói chuyện phiếm, tới cổng trường là vào Đêm 1.
+Tạm thời không có cốt truyện hay nhiệm vụ: người chơi đi lại tự do, nói chuyện phiếm, tới cổng trường là vào Đêm chính.
 
 ## Chưa làm
 

@@ -7,6 +7,9 @@ extends Control
 signal closed
 
 const Photos := preload("res://scripts/cement/victim_photos.gd")
+const PhotosApp := preload("res://scripts/computer/app_photos.gd")
+const FloppyApp := preload("res://scripts/computer/app_floppy.gd")
+const CorruptApp := preload("res://scripts/computer/app_corrupt.gd")
 const DATA_PATH := "res://data/principal_pc.json"
 const UI_FONT := preload("res://assets/fonts/Quicksand-Variable.ttf")
 const PAGE_FONT := preload("res://assets/fonts/Grenze-Variable.ttf")
@@ -14,7 +17,7 @@ const TASKBAR := 40.0
 const TEXT := Color(0.09, 0.11, 0.15)
 const DIM := Color(0.36, 0.4, 0.46)
 const SELECT := Color(0.55, 0.75, 0.95, 0.35)
-const APPS := ["computer", "documents", "trash", "browser"]
+const APPS := ["computer", "documents", "trash", "browser", "photos", "floppy"]
 
 var data := {}
 var world: Node3D
@@ -48,6 +51,10 @@ var viewer_image: TextureRect
 var viewer_caption: Label
 var note_text: Label
 var opened_once := false
+# What the phone and the floppy drive hold (torn_note.gd), as the apps of scripts/computer expect it.
+var media := Media.new()
+# The broken file was opened with a photo to lay it on.
+signal file_read
 var clock_tick := 0.0
 
 func setup(school: Node3D) -> void:
@@ -62,6 +69,7 @@ func setup(school: Node3D) -> void:
 	var placeholder := ImageTexture.create_from_image(Photos.placeholder())
 	for i in range(data.photos.size()):
 		photos.append(placeholder)
+	add_child(media)
 	_build()
 	hide()
 	_layout()
@@ -98,6 +106,14 @@ func close() -> void:
 	hide()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
+
+# The phone's photos and the disk in the drive. Windows showing anything older are shut.
+func set_media(photos_now: Array, disk: Dictionary) -> void:
+	if photos_now != media.photos: close_window("photos")
+	if disk != media.floppy: close_window("corrupt")
+	media.photos = photos_now.duplicate()
+	media.floppy = disk
+	media.media_changed.emit()
 
 func _load_photos() -> void:
 	var looks: Array = []
@@ -239,6 +255,7 @@ func _build() -> void:
 		var kind := id
 		if id == "trash" and not (data.photos.is_empty() and data.trash.is_empty()): kind = "trash_full"
 		if id == "documents": kind = "folder"
+		if id == "photos": kind = "image"
 		var icon := _tile(String(data.icons.get(id, id)), kind, -1, Vector2(92, 90), Color.WHITE)
 		icon.position = Vector2(14, 12 + i * 100)
 		icon.gui_input.connect(_on_icon_input.bind(id))
@@ -349,7 +366,7 @@ func _build_taskbar() -> void:
 	list.add_child(user)
 	list.add_child(HSeparator.new())
 	for id in APPS:
-		var kind: String = {"documents": "folder", "trash": "trash"}.get(id, id)
+		var kind: String = {"documents": "folder", "trash": "trash", "photos": "image"}.get(id, id)
 		list.add_child(_menu_row(String(data.icons.get(id, id)), kind, open_app.bind(id)))
 	list.add_child(HSeparator.new())
 	list.add_child(_menu_row("Tắt màn hình", "power", close))
@@ -442,6 +459,31 @@ func open_app(id: String) -> void:
 		"documents": _explorer(id, String(data.icons.get("documents", "Tài liệu")), "folder", {"name": data.icons.get("documents", "Tài liệu"), "type": "folder", "items": data.documents})
 		"trash": _explorer(id, String(data.icons.get("trash", "Thùng rác")), "trash_full", {"name": data.icons.get("trash", "Thùng rác"), "type": "trash", "items": _trash_items()})
 		"browser": _browser(Vector2(minf(1180.0, view.x - 150.0), minf(720.0, view.y - TASKBAR - 50.0)))
+		"photos": _app(id, String(data.icons.get("photos", "Ảnh")), "image", PhotosApp.new(media))
+		"floppy":
+			var drive := FloppyApp.new(media)
+			drive.open_file.connect(open_corrupt)
+			_app(id, String(data.icons.get("floppy", "Đĩa mềm")), "floppy", drive)
+
+# A window just large enough for one of the apps of scripts/computer.
+func _app(id: String, title: String, kind: String, app: Control) -> void:
+	_window(id, title, kind, app.custom_minimum_size + Vector2(14, 40)).add_child(app)
+
+# The broken file: what lies behind shows through its holes, so its window has only a rim.
+func open_corrupt() -> void:
+	if windows.has("corrupt"):
+		focus_window("corrupt")
+		return
+	_app("corrupt", String(media.floppy.file.name), "file", CorruptApp.new(media.floppy.file))
+	var win: Control = windows["corrupt"]
+	var frame: StyleBoxFlat = win.get_meta("frame")
+	frame.draw_center = false
+	frame.shadow_size = 0
+	frame.set_border_width_all(6)
+	frame.border_width_top = 33
+	frame.border_color = Color(0.6, 0.73, 0.86)
+	win.get_meta("body").add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	if not media.photos.is_empty(): file_read.emit()
 
 func _drives() -> Array:
 	var out: Array = []
@@ -463,7 +505,7 @@ func _trash_items() -> Array:
 
 func _window(id: String, title: String, kind: String, want: Vector2) -> Control:
 	var view := screen.size
-	var size_now := Vector2(minf(want.x, view.x - 40.0), minf(want.y, view.y - TASKBAR - 20.0))
+	var size_now := Vector2(minf(want.x, view.x - 40.0), minf(want.y, view.y - TASKBAR))
 	var win := Panel.new()
 	win.name = "Window_" + id.validate_node_name()
 	var frame := _style(Color(0.6, 0.73, 0.86), Color(0.2, 0.3, 0.42), 1, 7)
@@ -1066,7 +1108,7 @@ func _layout() -> void:
 	power.position = Vector2(bezel.size.x - 164, bezel.size.y - 38)
 	for id in windows:
 		var win: Control = windows[id]
-		win.size = Vector2(minf(win.size.x, screen.size.x - 20), minf(win.size.y, screen.size.y - TASKBAR - 10))
+		win.size = Vector2(minf(win.size.x, screen.size.x - 20), minf(win.size.y, screen.size.y - TASKBAR))
 		win.position = win.position.clamp(Vector2(-win.size.x + 120, 0), Vector2(maxf(0.0, screen.size.x - 120), maxf(0.0, screen.size.y - TASKBAR - 32)))
 
 func _process(delta: float) -> void:
@@ -1141,6 +1183,11 @@ class Sweep extends Control:
 				var x := w * i / 32.0
 				points.append(Vector2(x, h * (band[0] + band[1] * (0.6 + 0.4 * sin(i / 32.0 * PI)) + 0.18 * sin(i / 32.0 * PI * 1.3 + 0.4)) - h * 0.25 * i / 32.0))
 			draw_colored_polygon(points, Color(0.8, 0.95, 1.0, 0.07))
+
+class Media extends Control:
+	signal media_changed
+	var photos: Array = []
+	var floppy: Dictionary = {}
 
 class Glyph extends Control:
 	var kind := ""
@@ -1217,6 +1264,11 @@ class Glyph extends Control:
 				draw_rect(r(0.04, 0.32, 0.92, 0.38), Color(0.38, 0.42, 0.48), false, maxf(1.0, s * 0.03))
 				draw_rect(r(0.1, 0.56, 0.5, 0.05), Color(0.45, 0.5, 0.56))
 				draw_circle(p(0.82, 0.5), s * 0.05, Color(0.3, 0.85, 0.4))
+			"floppy":
+				draw_rect(r(0.12, 0.12, 0.76, 0.76), Color(0.16, 0.22, 0.38))
+				draw_rect(r(0.3, 0.12, 0.4, 0.24), Color(0.74, 0.76, 0.8))
+				draw_rect(r(0.54, 0.16, 0.08, 0.16), Color(0.16, 0.22, 0.38))
+				draw_rect(r(0.22, 0.5, 0.56, 0.38), Color(0.95, 0.94, 0.9))
 			"text", "file":
 				page(Color(0.8, 0.82, 0.85))
 				for k in range(6):

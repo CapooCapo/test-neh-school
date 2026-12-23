@@ -3,7 +3,7 @@ extends SceneTree
 # only hints before the meeting, part-time work (a radio at the market's stall, books at the
 # secondhand stall, the courier's and the café's flags), the group's Tili message at 20:30, the
 # meeting at Trà Đá Bác Lực (what the friends found, what Peter shares) and the decision:
-#  - "10 giờ tối nay": 22:00 does not end the day, the gate leads into Đêm 2 with the skill carried;
+#  - "10 giờ tối nay": 22:00 does not end the day, the gate leads into the night;
 #  - "Để khi khác": the gate is locked, home is bed, and the next morning is another school day.
 # Missed until 21:30, the meeting happens by phone.
 # The player's own save (user://night_gear.cfg) is put back afterwards.
@@ -56,10 +56,9 @@ func talk(town: Node, index := 0) -> void:
 	town.story.view.select_choice(index)
 	await frames(3)
 
-func open_town(plan: String, skill: int) -> Node3D:
+func open_town(plan: String) -> Node3D:
 	var gear := Gear.fresh()
 	gear.night_plan = plan
-	gear.skill = skill
 	gear.money = 10
 	if plan != "":
 		gear.flags = {"night2_confirmed" if plan == "tonight" else "night2_postponed": true}
@@ -90,7 +89,7 @@ func run() -> void:
 	if had_save:
 		saved_bytes = FileAccess.get_file_as_bytes(Gear.PATH)
 	# Undecided: work, the meeting, tonight.
-	var town: Node3D = await open_town("", 0)
+	var town: Node3D = await open_town("")
 	var evening: Node = town.school_evening
 	check(evening != null and evening.plan == "", "The school evening is running, nothing decided yet")
 	check(town.clock_text() == "17:30", "17:30 after class (%s)" % town.clock_text())
@@ -117,7 +116,7 @@ func run() -> void:
 	check(evening.choices.view.body.text.contains("vẫn tốt"), "A part that is fine says so")
 	await card(evening, 0)
 	await card(evening, Evening.CHECKS.find(fault))
-	check(evening.choices.view.heading.text == "Radio chạy rồi" and State.has(gear, "repair_job_completed") and int(gear.money) == 10 + Evening.REPAIR_PAY and int(gear.skill) == 1, "Radio fixed: +%d$, +1 khéo léo" % Evening.REPAIR_PAY)
+	check(evening.choices.view.heading.text == "Radio chạy rồi" and State.has(gear, "repair_job_completed") and int(gear.money) == 10 + Evening.REPAIR_PAY, "Radio fixed: +%d$" % Evening.REPAIR_PAY)
 	await card(evening, 0)
 	check(town.minutes > minutes + 20, "The work takes time (%s)" % town.clock_text())
 	evening.bookstore_job()
@@ -136,9 +135,8 @@ func run() -> void:
 	await frames(2)
 	check(not evening.choices.view.is_open(), "One radio a day")
 	town.job_done("ship")
-	check(State.has(gear, "delivery_completed") and int(gear.skill) == 2, "A courier shift: its flag and khéo léo")
+	check(State.has(gear, "delivery_completed"), "A courier shift: its flag")
 	await frames(2)
-	check("khéo léo" in town.hud.clock.text, "The clock line shows khéo léo (%s)" % town.hud.clock.text)
 	# 20:30: the group writes, then the meeting.
 	town.spend(Evening.MEETING_MINUTE - town.minutes)
 	await frames(3)
@@ -161,7 +159,7 @@ func run() -> void:
 	check(evening.choices.view.buttons.size() == 2 and evening.choices.view.buttons[0].text.contains("10 giờ tối nay"), "Then: 10 tonight, or another time")
 	await card(evening, 0)
 	check(evening.plan == "tonight" and State.has(gear, "night2_confirmed") and str(Gear.read().night_plan) == "tonight", "Tonight at 10 is kept")
-	check(gate_label(town) == "Vào trường cùng nhóm · Đêm 2", "The gate now reads '%s'" % gate_label(town))
+	check(gate_label(town) == "Vào trường cùng nhóm", "The gate now reads '%s'" % gate_label(town))
 	var money_before: int = gear.money
 	town.spend(22 * 60 - town.minutes + 5)
 	await frames(5)
@@ -169,14 +167,13 @@ func run() -> void:
 	check(gear.money == money_before, "Waiting costs nothing")
 	town.story._gate()
 	var school: Node = await wait_for_scene(town)
-	check(school != null and has_meta("cement_night") and not has_meta("school_evening"), "Through the gate with the group: Đêm 2")
+	check(school != null and has_meta("cement_night") and not has_meta("school_evening"), "Through the gate with the group: the night")
 	if school != null:
 		for i in range(120):
 			await physics_frame
-		check(school.get("cement_night") != null, "Đêm 2 is running")
-		check(int(school.player.quiet_skill) == 2, "Đêm 2 knows the khéo léo (%d)" % int(school.player.quiet_skill))
+		check(school.get("cement_night") != null, "The night is running")
 	# Missed meeting: by phone at 21:30, then another time.
-	town = await open_town("", 2)
+	town = await open_town("")
 	evening = town.school_evening
 	town.spend(Evening.LATE_MEETING_MINUTE - town.minutes)
 	await frames(5)

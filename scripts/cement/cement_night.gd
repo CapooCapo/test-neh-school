@@ -1,5 +1,6 @@
 extends Node
-# The chapter after the meadow: the school at night, the old photo, the sealed room.
+# Night 1, after the free day in town: the school at night, the old photo, the sealed room.
+# - The bag: the torch, a slot kept for the axe, Peter's phone and what was bought (_pack_bag).
 # - Guidance: the goal of the current step, a hint and a marker over where to go (cement_hud.gd).
 # - The guard patrols indoors and goes round the grounds every 15-20 game minutes (cement_guard.gd).
 # - Checkpoints: walking into the save room (A-101) and getting something that matters both save.
@@ -16,7 +17,12 @@ const CementWall := preload("res://scripts/cement/cement_wall.gd")
 const CementSafe := preload("res://scripts/cement/cement_safe.gd")
 const ChapterEnd := preload("res://scripts/cement/chapter_end.gd")
 const PrincipalComputer := preload("res://scripts/cement/principal_computer.gd")
+const Distractions := preload("res://scripts/cement/distractions.gd")
+const TornNote := preload("res://scripts/cement/torn_note.gd")
 const CameraSystem := preload("res://scripts/cement/camera_system.gd")
+const HidingSpot := preload("res://scripts/hiding_spot.gd")
+const Gear := preload("res://scripts/night_gear.gd")
+const SurvivalItem := preload("res://scripts/survival_item.gd")
 const START := Vector3(12, 0.05, 75.2)
 # 22:30 to 06:00 at 4 real seconds per game minute.
 const SECONDS_PER_MINUTE := 4.0
@@ -38,8 +44,16 @@ const FAIL_SECONDS := 2.4
 const HEAR_WALL_OUTSIDE := 22.0
 # A wall half broken is seen from this close, if nothing is in the way.
 const SEE_WALL := 9.0
-# Noises that are not the player's own (a thrown can, the alarm clock): the guards go and look.
-const DECOYS := ["can", "alarm"]
+# Hidden in a locker or under a desk (not the shed's scripted visit): a guard this close hears a
+# breath let out and pulls the player out; a little further off he is only a warning. Without a
+# mic a breath let out is heard this far off, so he comes over to look.
+const BREATH_CATCH := 2.2
+const BREATH_NEAR := 6.0
+const BREATH_GRACE := 0.6
+const BREATH_NOISE := 3.5
+# Noises that are not the player's own (a thrown can or chalk, a shelf pushed over):
+# the guards go and look.
+const DECOYS := ["can", "decoy", "shelf"]
 # The axe's place in the bag: the second slot (key 2).
 const AXE_SLOT := 1
 const WALL_LOOK := Vector3(-33.0, 0.05, -40.4)
@@ -51,12 +65,13 @@ const STEPS := [
 	["Xem tận nơi những chỗ đã thay đổi (%d/4)", "Cuối hành lang khu B tầng 1"],
 	["Tìm dụng cụ phá tường ở nhà kho vườn sau", "Vườn sau, phía sau dãy B · cây rìu trên bàn"],
 	["Phá lớp xi măng khi bác bảo vệ ra sân", "Đục một lỗ đủ chui qua (ngồi xuống) trước khi bác quay vào"],
-	["Mở két sắt bằng mã trên tờ giấy", ""],
+	["Tìm mã và mở két sắt", ""],
 	["Đã có tấm ảnh trong két sắt", "Mặt sau ghi ngày 13/12/2010 · E ở két để xem lại"],
 ]
 const TIPS := [
 	"F: bật / tắt đèn pin · Bác bảo vệ thấy ánh đèn từ rất xa",
 	"C: ngồi xuống để đi êm · Chạy (Shift) gây tiếng động",
+	"Trốn trong tủ hay gầm bàn: giữ Space (hoặc im lặng với mic) để nín thở khi bảo vệ tới gần",
 	"Vào " + SAVE_ROOM_NAME + " để lưu · Bị bắt sẽ quay lại lần lưu gần nhất",
 ]
 var world: Node3D
@@ -85,12 +100,24 @@ var wall: Node
 var safe_part: Node
 # The security cameras, the camera room and its guard (camera_system.gd).
 var cameras: Node
+# The shelves to push over (distractions.gd).
+var distractions: Node
+# The torn sheet with the safe's code and the disk that reads it (torn_note.gd).
+var torn: Node
 # The computer on the principal's desk (principal_computer.gd, principal_pc.gd).
 var computer: Node
 # He heard the axe and is on his way to look.
 var wall_alarm := false
 # The chapter's last screen, once the photo has been looked at and put away.
 var ending: Control
+# Bought for an older, bigger bag: what does not fit tonight waits at home.
+var left_home: Array = []
+# Seconds a breath has been let out with a guard at the hiding spot, the hint already given, and
+# whether the lungs were empty last frame.
+var breath_clock := 0.0
+var breath_warned := false
+var breath_empty := false
+var breath_noise_clock := 0.0
 
 func setup(school: Node3D) -> void:
 	world = school
@@ -135,31 +162,64 @@ func setup(school: Node3D) -> void:
 	safe_part.setup(self, world)
 	safe_part.opened.connect(func() -> void: hud.show_tip("Két sắt đã mở", 3.0))
 	safe_part.photo_taken.connect(func() -> void: _save("Tấm ảnh trong két sắt"))
+	torn = TornNote.new()
+	add_child(torn)
+	torn.setup(self, world)
 	computer = PrincipalComputer.new()
 	add_child(computer)
 	computer.setup(self, world)
 	cameras = CameraSystem.new()
 	add_child(cameras)
 	cameras.setup(self, world)
-	# Chalk is Night 1's decoy; here the empty cans are.
-	world.player.chalk = 0
-	# Khéo léo from the days' part-time work makes for softer steps.
-	world.player.quiet_skill = int(preload("res://scripts/night_gear.gd").read().get("skill", 0))
+	distractions = Distractions.new()
+	add_child(distractions)
+	distractions.setup(self, world)
+	_pack_bag()
 	ending = ChapterEnd.new()
 	world.get_node("HUD").get_child(0).add_child(ending)
 	ending.setup()
 	safe_part.card.closed.connect(func() -> void:
 		if state.safe: end_chapter())
 	state = _fresh_state()
+	torn.prepare()
 	_apply_state()
 	cameras.reset(state)
+	distractions.reset(state)
 	_print_photo()
 	guard.start(minute())
 	_save("")
 
+func _pack_bag() -> void:
+	var p: CharacterBody3D = world.player
+	var gear := Gear.read()
+	# Medals and hand torches from older saves no longer do anything.
+	var bought: Array = gear.bag.filter(func(kind): return not kind in ["medal", "crank", "torch"])
+	left_home = bought.slice(Gear.BAG_ROOM)
+	p.inventory.assign(["torch", "", "camera", "", "", ""])
+	p.reserved_slot = AXE_SLOT
+	p.camera_is_phone = true
+	for kind in bought.slice(0, Gear.BAG_ROOM):
+		p.add_item(kind)
+	p.select_item("torch")
+	p.stamina_care = 1.0 - Gear.BOOST_CARE * gear.boosts
+
+# The night is done: its pay, and what is left in the bag goes home.
+func _settle_gear() -> void:
+	var gear := Gear.read()
+	# Axe and cans belong to the school; the phone is not the camera the shop knows.
+	var kept: Array = world.player.inventory.filter(func(kind): return not kind in ["axe", "can", "camera"])
+	if gear.camera:
+		kept.append("camera")
+	Gear.finish_night(gear, kept, [])
+	if not left_home.is_empty():
+		gear.bag.append_array(left_home)
+		Gear.write(gear)
+
 static func _fresh_state() -> Dictionary:
-	return {"code": CementSafe.random_code(), "photo": false, "retaken": false, "found": [], "visited": [], "paper": false, "axe": false, "wall": false, "opened": false, "safe": false,
-		"wall_found": false, "cams_seen": false, "server": false, "power_until": -1.0, "cans": 0, "cans_taken": []}
+	return {"code": CementSafe.random_code(), "photo": false, "retaken": false, "found": [], "visited": [], "axe": false, "wall": false, "opened": false, "safe": false,
+		"wall_found": false, "cams_seen": false, "server": false, "power_out": false, "power_cuts": 0, "fuse_taken": false, "fuse_missing": false, "cans": 0, "cans_taken": [],
+		"shelves": [], "cables_out": [], "cable_cuts": {},
+		"scraps": [], "joined": false, "note_photos": [], "disk": false, "disk_in": false, "file_read": false}
 
 # Game minutes since 22:30.
 func minute() -> float:
@@ -188,15 +248,8 @@ func _hint() -> String:
 		var made := "Lỗ chui: cao %.1f / %.1f m" % [rows * CementWall.CELL.y, CementWall.HOLE.y * CementWall.CELL.y]
 		return made + " · " + ("đập bây giờ: an toàn" if not wall_heard() else "đập bây giờ bác sẽ nghe thấy!")
 	if step() == 6:
-		if not state.paper: return "Chưa có mã · mẩu giấy ở ngăn kéo bàn hiệu trưởng, cạnh chỗ tấm ảnh cũ (B-104)"
-		return "Mã trên tờ giấy: %s · két sắt trong căn phòng bị bịt" % _spaced(state.code)
+		return torn.goal()[0] if not state.opened else "Tấm ảnh nằm trong két"
 	return STEPS[step()][1]
-
-static func _spaced(text: String) -> String:
-	var out := ""
-	for i in range(text.length()):
-		out += text[i] + (" " if i < text.length() - 1 else "")
-	return out
 
 func _guard_extra() -> String:
 	var on_guard := " · đang tuần tra gắt hơn" if state.wall_found else ""
@@ -227,12 +280,12 @@ func _target() -> Vector3:
 			return best
 		4: return SHED_AT
 		5: return SealedDoor.DOOR + Vector3.UP * 1.3
-		6: return PHOTO_AT if not state.paper else CementSafe.SAFE_AT + Vector3.UP * 0.9
+		6: return torn.goal()[1] if not state.opened else CementSafe.SAFE_AT + Vector3.UP * 0.9
 	return Vector3.INF
 
 func ui_open() -> bool:
 	return compare != null and compare.is_open() or safe_part != null and safe_part.ui_open() or ending != null and ending.is_open() \
-		or computer != null and computer.ui_open()
+		or computer != null and computer.ui_open() or torn != null and torn.is_open()
 
 func locks_player() -> bool:
 	return fail_clock >= 0.0 or ending != null and ending.is_open()
@@ -245,7 +298,17 @@ func end_chapter() -> void:
 	cameras.freeze()
 	wall.set_active(false)
 	hud.hide()
-	ending.open(safe_part.photo_texture, "Tấm ảnh trong két sắt · " + CementSafe.DATE)
+	_settle_gear()
+	ending.open(safe_part.photo_texture, "Tấm ảnh trong két sắt · %s · Nhận %d$" % [CementSafe.DATE, Gear.NIGHT_PAY])
+
+# Sends the patrolling guard on an errand, unless he is already after something.
+func send_patrol(jobs: Array) -> bool:
+	var g: Node3D = guard.guard
+	if guard.scripted or wall_alarm or not g.visible or not g.sensing:
+		return false
+	g.tasks.clear()
+	g.run(jobs)
+	return true
 
 func hear(at: Vector3, radius: float, source: String) -> void:
 	var g: Node3D = guard.guard
@@ -274,6 +337,7 @@ func _process(delta: float) -> void:
 	if not world.simulation_active():
 		return
 	guard.tick(minute())
+	_tick_hidden_breath(delta)
 	_check_save_room()
 	wall.set_active(step() == 5)
 	_check_wall_seen()
@@ -285,6 +349,73 @@ func _process(delta: float) -> void:
 		tip_index += 1
 		tip_clock = 6.0
 
+# --- Hiding: held breath ---
+
+# In a locker or under a desk: silence into the mic is the held breath; without a mic, SPACE,
+# until the lungs give out. A breath let out with a guard at the spot and he pulls the player out.
+func _tick_hidden_breath(delta: float) -> void:
+	var p: CharacterBody3D = world.player
+	if not p.is_hidden():
+		p.holding_breath = false
+		p.breath = 100.0
+		p.breath_exhausted = false
+		p.breathing_clock = 0.0
+		breath_clock = 0.0
+		breath_warned = false
+		breath_empty = false
+		breath_noise_clock = 0.0
+		return
+	if shed.busy():
+		breath_clock = 0.0
+		return
+	GameShell.mic.want()
+	var by_mic: bool = GameShell.mic.active()
+	var wants_hold: bool = GameShell.mic.quiet() if by_mic else Input.is_physical_key_pressed(KEY_SPACE)
+	p.tick_survival(delta, wants_hold, by_mic)
+	breath_noise_clock = maxf(0.0, breath_noise_clock - delta)
+	if not by_mic and not p.holding_breath and breath_noise_clock <= 0.0:
+		breath_noise_clock = 0.75
+		world.emit_noise(p.global_position, BREATH_NOISE, "breath")
+	if p.breath_exhausted and not breath_empty:
+		hud.show_tip("Hết hơi · ho có thể lộ chỗ nấp. Thả Space để hồi hơi.", 3.0)
+	breath_empty = p.breath_exhausted
+	var near: Node3D = _guard_at_hiding(p.global_position, BREATH_NEAR)
+	if near != null and not breath_warned:
+		breath_warned = true
+		hud.show_tip("Bảo vệ đang tới gần", 3.0)
+	elif near == null:
+		breath_warned = false
+	if not p.holding_breath and _guard_at_hiding(p.global_position, BREATH_CATCH) != null:
+		breath_clock += delta
+		if breath_clock >= BREATH_GRACE:
+			_heard_while_hidden()
+	else:
+		breath_clock = 0.0
+
+# The nearest guard (patrolling, or at the camera screens) within `radius` of a hiding spot.
+func _guard_at_hiding(at: Vector3, radius: float) -> Node3D:
+	var best: Node3D = null
+	for g in [guard.guard, cameras.watcher]:
+		if g == null or not g.visible or not g.sensing:
+			continue
+		var distance: float = g.global_position.distance_to(at)
+		if distance <= radius and (best == null or distance < best.global_position.distance_to(at)):
+			best = g
+	return best
+
+# A breath let out at the locker/desk: he hears it and pulls the player out.
+func _heard_while_hidden() -> void:
+	breath_clock = 0.0
+	var p: CharacterBody3D = world.player
+	var g: Node3D = _guard_at_hiding(p.global_position, BREATH_CATCH)
+	if g == null:
+		return
+	var locker: bool = p.hidden_spot.kind == HidingSpot.Kind.LOCKER
+	var who: String = "Bảo vệ trực camera" if g == cameras.watcher else "Bác bảo vệ"
+	world.progression.subtitle(who, "Ai trốn trong tủ đấy?!" if locker else "Ai dưới gầm bàn đấy?!", 2.0)
+	g.awareness = 1.0
+	g._check_caught()
+
 # --- Checkpoints ---
 
 func _save(reason: String) -> void:
@@ -292,9 +423,37 @@ func _save(reason: String) -> void:
 	state.cans = p.inventory.count("can")
 	checkpoint = {"state": state.duplicate(true), "at": p.global_position, "yaw": p.rotation.y,
 		"prep": world.survival.preparation_time, "run": world.survival.run_time, "phase": world.survival.phase,
-		"battery": p.battery}
+		"battery": p.battery, "health": p.health, "bag": p.inventory.duplicate(),
+		"taken": world.survival.items.map(func(item): return item.collected),
+		"dropped": _dropped_items().map(func(item): return [item.kind, item.position])}
 	if reason != "":
 		hud.show_tip("Đã lưu · " + reason, 3.0)
+
+func _dropped_items() -> Array:
+	return world.survival.get_children().filter(func(child): return child is SurvivalItem and child.dropped and not child.collected)
+
+# The bag, the health and the supplies lying about, as they were at the save.
+func _restore_supplies() -> void:
+	var p: CharacterBody3D = world.player
+	p.cancel_chalk_charge()
+	p.health = checkpoint.health
+	p.inventory.assign(checkpoint.bag)
+	for i in range(world.survival.items.size()):
+		var item: Node3D = world.survival.items[i]
+		item.reset_item()
+		if checkpoint.taken[i]:
+			item.collected = true
+			item.hide()
+			item.get_node("Interaction").collision_layer = 0
+	for item in _dropped_items():
+		item.queue_free()
+	for entry in checkpoint.dropped:
+		var item := SurvivalItem.new()
+		item.world = world
+		item.kind = entry[0]
+		item.dropped = true
+		item.position = entry[1]
+		world.survival.add_child(item)
 
 func _check_save_room() -> void:
 	var feet: Vector3 = world.player.global_position
@@ -331,6 +490,7 @@ func _restore() -> void:
 	p.global_position = checkpoint.at
 	p.rotation.y = checkpoint.yaw
 	p.battery = checkpoint.battery
+	_restore_supplies()
 	world.survival.preparation_time = checkpoint.prep
 	world.survival.run_time = checkpoint.run
 	world.survival.phase = checkpoint.phase
@@ -338,6 +498,7 @@ func _restore() -> void:
 	_apply_state()
 	# Not in _apply_state: that also runs mid-night, and this puts the watcher back in his chair.
 	cameras.reset(state)
+	distractions.reset(state)
 	# He starts again from the far end of his patrol, away from where you come back.
 	var far: Vector3 = CementGuard.INSIDE[0].at
 	for stop in CementGuard.INSIDE:
@@ -363,17 +524,14 @@ func _apply_state() -> void:
 	wall_alarm = false
 	guard.set_alert(state.wall_found)
 	safe_part.reset()
+	torn.refresh()
 
-# The axe in the bag exactly while the state has it: in slot 2, what was there moved to a free
-# slot; gone again after a restore to before it was got.
+# The axe in the bag exactly while the state has it, in the slot kept for it; gone again after a
+# restore to before it was got.
 func sync_axe() -> void:
 	var p: CharacterBody3D = world.player
 	var slot: int = p.inventory.find("axe")
 	if state.axe and slot < 0:
-		var there: String = p.inventory[AXE_SLOT]
-		var free: int = p.inventory.find("")
-		if there != "" and free >= 0:
-			p.inventory[free] = there
 		p.inventory[AXE_SLOT] = "axe"
 	elif not state.axe and slot >= 0:
 		if p.selected_slot == slot:
@@ -492,7 +650,7 @@ func _build_retake() -> void:
 	retake.name = "PhotoSpot"
 	retake.size = Vector3(1.0, 0.5, 1.0)
 	retake.position = OldPhoto.VIEW_FROM + Vector3.UP * 0.2
-	retake.prompt = "E / Chụp lại đúng góc tấm ảnh cũ"
+	retake.prompt = "E / Chụp lại bằng điện thoại"
 	retake.on_use = _retake
 	world.add_child(retake)
 	var tape := StandardMaterial3D.new()

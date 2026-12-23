@@ -73,7 +73,7 @@ func _guidance(town: Node3D) -> void:
 	town.toggle_phone()
 	await create_timer(0.8).timeout
 	check(town.hud.goal.text.contains("Dẫn đường") and town.hud.goal.text.contains("Mười Gió"), "the goal line names the place")
-	check(town.hud.route_line.size() > 1 and town.guide.trail().mesh != null, "the way is drawn on the paper map and on the road")
+	check(town.hud.route_line.size() > 1 and town.guide.active(), "the way is drawn on the paper map and on the phone")
 	check(town.hud.targets[0].position.distance_to(town.nav.position) < 0.1, "the compass points at it")
 	town.cycle_quest()
 	check(town.tracked == "story", "T hands back to the story")
@@ -81,7 +81,7 @@ func _guidance(town: Node3D) -> void:
 	check(town.tracked == "nav", "and T again returns to the guide")
 	maps.stop_button.pressed.emit()
 	await create_timer(0.6).timeout
-	check(town.nav.is_empty() and town.tracked == "story" and town.guide.trail().mesh == null and not maps.stop_button.visible, "stopping guidance clears it")
+	check(town.nav.is_empty() and town.tracked == "story" and not town.guide.active() and not maps.stop_button.visible, "stopping guidance clears it")
 	maps._pick_place("shop")
 	check(town.tracked == "nav" and town.nav.label == "Tạp Hóa Bà Sáu", "Tạp Hóa Bà Sáu can be guided to too")
 	var there: Vector2 = graph.positions[town.nav.node]

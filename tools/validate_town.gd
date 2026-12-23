@@ -65,7 +65,7 @@ func run() -> void:
 		if current_scene != town and current_scene != null:
 			moved = true
 			break
-	check(moved and has_meta("night_one"), "the school gate opens Night 1")
+	check(moved and has_meta("cement_night") and not has_meta("night_one"), "the school gate opens the one Night 1")
 	print("failures ", failures)
 	quit(failures)
 

@@ -1,5 +1,6 @@
 extends Node3D
-# Peter's house: living room, kitchen, dining table and bathroom below, bedroom above.
+# Peter's house: living room, kitchen, dining table and bathroom below; above, a hallway between
+# his bedroom at the back and his parents' at the front, which is only a shut door.
 # The first quiet place in the game, and where the phone and the web come alive.
 const Builder := preload("res://scripts/town/town_builder.gd")
 const Door := preload("res://scripts/home/home_door.gd")
@@ -15,6 +16,9 @@ const WARM := Color(0.93, 0.92, 0.88)
 # The front door, in the street-side wall beside the living room window.
 const FRONT_DOOR := [3.7, 4.65]
 const DOOR_HEIGHT := 2.1
+# Upstairs: the hallway runs from z 6.8 (Peter's wall) to here, the parents' room in front of it.
+const PARENTS_WALL := 8.2
+const PARENTS_DOOR := [1.5, 2.4]
 var builder: RefCounted
 var batch: RefCounted
 var solids: StaticBody3D
@@ -27,8 +31,6 @@ var thought: Label
 var fade: ColorRect
 var phone: Control
 var story: Node
-var kitchen: Node3D
-var seat_chair: Node3D
 var bridge: Node
 var interactions: Array = []
 var current := {}
@@ -63,8 +65,9 @@ func _ready() -> void:
 	_build_doors()
 	_build_stairs()
 	_furnish()
-	kitchen = preload("res://scripts/home/home_kitchen.gd").new()
+	var kitchen := preload("res://scripts/home/home_kitchen.gd").new()
 	add_child(kitchen)
+	kitchen.setup()
 	var meshes := Node3D.new()
 	add_child(meshes)
 	batch.bake(meshes, builder.materials, {})
@@ -79,7 +82,6 @@ func _ready() -> void:
 	bridge.name = "ArgBridge"
 	bridge.world = self
 	add_child(bridge)
-	kitchen.setup(self)
 	story = preload("res://scripts/home/home_story.gd").new()
 	add_child(story)
 	story.setup(self)
@@ -140,8 +142,10 @@ func _build_shell() -> void:
 	# Painted ceiling under the upper floor; the stairwell stays open.
 	batch.box("paint", Transform3D.IDENTITY, Vector3(STAIR_LEFT * 0.5, STOREY - 0.13, DEPTH * 0.5), Vector3(STAIR_LEFT, 0.02, DEPTH), Color(0.95, 0.94, 0.91), false)
 	batch.box("paint", Transform3D.IDENTITY, Vector3((STAIR_LEFT + WIDTH) * 0.5, STOREY - 0.13, STAIR_TOP * 0.5), Vector3(WIDTH - STAIR_LEFT, 0.02, STAIR_TOP), Color(0.95, 0.94, 0.91), false)
-	# The bedroom is its own room; the landing and stairs stay outside it.
+	# Two bedrooms with a hallway between them; the stairs come up at its end.
 	_wall(Vector2(0, 6.8), Vector2(WIDTH, 6.8), STOREY, "paint", Color(0.86, 0.90, 0.88), [[3.6, 4.5, 0.0, DOOR_HEIGHT]])
+	_wall(Vector2(0, PARENTS_WALL), Vector2(STAIR_LEFT, PARENTS_WALL), STOREY, "paint", WARM, [[PARENTS_DOOR[0], PARENTS_DOOR[1], 0.0, DOOR_HEIGHT]])
+	_wall(Vector2(STAIR_LEFT, PARENTS_WALL - WALL * 0.5), Vector2(STAIR_LEFT, DEPTH), STOREY, "paint", WARM)
 	for run in [[Vector2(0.08, 0.1), Vector2(0.08, DEPTH - 0.1)], [Vector2(WIDTH - 0.08, 0.1), Vector2(WIDTH - 0.08, DEPTH - 0.1)]]:
 		for storey in [0.0, STOREY]:
 			var mid: Vector2 = (run[0] + run[1]) * 0.5
@@ -160,10 +164,9 @@ func _build_shell() -> void:
 	# share the bedroom floor's surface and flicker through it.
 	_wall(Vector2(0, 3.2), Vector2(2.4, 3.2), 0.0, "paint", Color(0.80, 0.88, 0.90), [[1.3, 2.15, 0.0, DOOR_HEIGHT]], STOREY - 0.12)
 	_wall(Vector2(2.4, 0), Vector2(2.4, 3.2), 0.0, "paint", Color(0.80, 0.88, 0.90), [], STOREY - 0.12)
-	_rail(Vector3(STAIR_LEFT, STOREY, STAIR_TOP), Vector3(STAIR_LEFT, STOREY, STAIR_FOOT + 0.25))
 	_rail(Vector3(STAIR_LEFT, STOREY, STAIR_FOOT + 0.25), Vector3(WIDTH, STOREY, STAIR_FOOT + 0.25))
 
-# Real doors in the three openings. All swing into the room they close off.
+# Real doors in the four openings. All swing into the room they close off.
 func _build_doors() -> void:
 	var inward := Vector3(0, 0, -1)
 	front_door = Door.fit(Vector3(FRONT_DOOR[1], 0, DEPTH), Vector3(FRONT_DOOR[0], 0, DEPTH), DOOR_HEIGHT + 0.05, WALL, inward)
@@ -177,6 +180,10 @@ func _build_doors() -> void:
 	var bedroom := Door.fit(Vector3(4.5, STOREY, 6.8), Vector3(3.6, STOREY, 6.8), DOOR_HEIGHT, WALL, inward, true)
 	add_child(bedroom)
 	_door_touch(bedroom, "cửa phòng ngủ")
+	# Never opens: there is nothing built behind it.
+	var parents := Door.fit(Vector3(PARENTS_DOOR[0], STOREY, PARENTS_WALL), Vector3(PARENTS_DOOR[1], STOREY, PARENTS_WALL), DOOR_HEIGHT, WALL, -inward)
+	add_child(parents)
+	_add_touch(parents.touch_point(), "Cửa phòng bố mẹ", func(): think("Phòng của bố mẹ. Cửa khóa rồi."))
 
 func _door_touch(door: Node3D, door_name: String) -> void:
 	var entry := {"position": door.touch_point(), "label": ("Đóng " if door.is_open else "Mở ") + door_name, "action": door.toggle}
@@ -185,7 +192,7 @@ func _door_touch(door: Node3D, door_name: String) -> void:
 
 func _front_door() -> void:
 	if not exit_action.is_valid():
-		think("Tối rồi. Mai hẵng ra ngoài." if story.prologue else "Bụng đang réo. Xuống bếp kiếm gì ăn đã.")
+		think("Tối rồi. Mai hẵng ra ngoài.")
 		return
 	front_door.set_open(true)
 	exit_action.call()
@@ -193,12 +200,8 @@ func _front_door() -> void:
 func _open_fridge() -> void:
 	if story.prologue:
 		think("Nửa chai nước mắm người thuê trước để lại. Hạn dùng 2009.")
-	elif story.step == "hungry":
-		story.start_cooking()
-	elif story.step == "go_out":
-		think("Hết trứng, hết xúc xích. Trưa phải đi chợ.")
 	else:
-		think("Mì đang chờ ngoài bàn.")
+		think("Trống trơn. Trưa phải đi chợ.")
 
 func set_exit(action: Callable) -> void:
 	exit_action = action
@@ -257,12 +260,10 @@ func _furnish() -> void:
 	_solid(Vector3(4.4, 0.3, 9.4), Vector3(0.5, 0.6, 1.5))
 	batch.box("paint", Transform3D.IDENTITY, Vector3(2.6, 0.012, 10.6), Vector3(2.2, 0.02, 2.6), Color(0.46, 0.24, 0.20))
 	# The table runs along the room (x 2.0-3.2, z 4.1-6.1, top 0.76); two chairs on each long side
-	# face it. The one nearest the kitchen is Peter's (home_kitchen.gd slides it out to sit).
+	# face it.
 	_prop(haven % ["dining_table", "dining_table"], Vector3(2.6, 0, 5.1), 0.76, PI * 0.5)
 	for spot in [[Vector3(1.78, 0, 4.6), PI * 0.5], [Vector3(1.78, 0, 5.6), PI * 0.5], [Vector3(3.42, 0, 4.6), -PI * 0.5], [Vector3(3.42, 0, 5.6), -PI * 0.5]]:
-		var chair := _prop(haven % ["dining_chair_02", "dining_chair_02"], spot[0], 0.95, spot[1], false)
-		if spot[0].is_equal_approx(Vector3(3.42, 0, 4.6)):
-			seat_chair = chair
+		_prop(haven % ["dining_chair_02", "dining_chair_02"], spot[0], 0.95, spot[1], false)
 	# Kitchen run along the back wall.
 	# Two counter runs with the sink cabinet (home_kitchen.gd) between them at x 2.9-3.5.
 	for run in [[2.4, 2.9], [3.5, 6.4]]:
@@ -303,14 +304,23 @@ func _furnish() -> void:
 	batch.box("paint", Transform3D.IDENTITY, Vector3(5.24, STOREY + 1.1, 2.3), Vector3(0.02, 2.1, 0.02), Color(0.28, 0.2, 0.15))
 	_solid(Vector3(5.7, STOREY + 1.1, 2.3), Vector3(0.9, 2.2, 2.2))
 	batch.box("paint", Transform3D.IDENTITY, Vector3(0.1, STOREY + 1.6, 4.4), Vector3(0.02, 0.8, 0.56), Color(0.16, 0.28, 0.36))
-	_prop("res://assets/kenney_furniture/desk.glb", Vector3(4.0, STOREY, 0.55), 0.76, PI)
-	_prop("res://assets/kenney_furniture/computerScreen.glb", Vector3(4.0, STOREY + 0.76, 0.42), 0.42, 0.0, false)
-	_prop("res://assets/kenney_furniture/computerKeyboard.glb", Vector3(4.0, STOREY + 0.77, 0.8), 0.04, 0.0, false)
-	_prop("res://assets/kenney_furniture/chairDesk.glb", Vector3(4.0, STOREY, 1.55), 0.9, 0.0, false)
+	var desk := preload("res://scripts/home/home_desk.gd").new()
+	desk.position = Vector3(4.0, STOREY, 0.47)
+	add_child(desk)
+	_solid(desk.position + Vector3.UP * desk.SIZE.y * 0.5, desk.SIZE)
+	var computer := preload("res://scripts/home/home_computer.gd").new()
+	add_child(computer)
+	computer.setup(desk.position + Vector3.UP * desk.SIZE.y)
+	# Pushed back a little and half turned, as he left it. Its maker's logo is painted out.
+	var chair := _prop("res://assets/home/gaming_chair.glb", Vector3(3.95, STOREY, 1.4), 1.28, PI + 0.3)
+	for part: MeshInstance3D in chair.find_children("*", "MeshInstance3D", true, false):
+		var cover: BaseMaterial3D = part.get_active_material(0).duplicate()
+		cover.albedo_texture = preload("res://assets/home/gaming_chair_plain.jpg")
+		part.material_override = cover
 	_prop("res://assets/kenney_furniture/bookcaseOpen.glb", Vector3(0.35, STOREY, 6.0), 1.8, PI * 0.5)
 
 func _add_lights() -> void:
-	for spot in [[Vector3(2.4, 2.6, 10.0), 8.0, 0.55], [Vector3(3.2, 2.6, 3.8), 7.0, 0.5], [Vector3(1.2, 2.6, 1.6), 4.5, 0.45], [Vector3(2.8, 5.4, 10.0), 6.0, 0.35], [Vector3(2.6, 5.4, 3.4), 7.0, 0.6]]:
+	for spot in [[Vector3(2.4, 2.6, 10.0), 8.0, 0.55], [Vector3(3.2, 2.6, 3.8), 7.0, 0.5], [Vector3(1.2, 2.6, 1.6), 4.5, 0.45], [Vector3(3.4, 5.4, 7.5), 6.0, 0.4], [Vector3(2.6, 5.4, 3.4), 7.0, 0.6]]:
 		var light := OmniLight3D.new()
 		light.position = spot[0]
 		light.omni_range = spot[1]
