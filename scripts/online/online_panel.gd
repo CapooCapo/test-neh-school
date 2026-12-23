@@ -414,20 +414,27 @@ func _ensure_lobby(wake := false) -> void:
 			host = str(st.host)
 		if int(st.get("port", 0)) > 0:
 			port = int(st.port)
-		if str(st.get("state", "")) in ["stopped", "stopping", "booting"]:
+		if str(st.get("state", "")) in ["stopped", "stopping", "booting", "not_found"]:
 			if not wake:
-				# Server is off (auto-stopped after 5 minutes idle). Show the lobby home without
-				# waking it: the first player who creates or joins a room calls the wake Lambda.
+				# Server is off (terminated after 5 minutes idle — scale to zero). Show the lobby
+				# home without waking: the first player who creates or joins a room calls wake.
 				_set_status("Máy chủ sảnh đang tắt (tự tắt sau 5 phút không có người chơi). Bấm TẠO PHÒNG MỚI / TÌM PHÒNG / VÀO BẰNG MÃ để gọi Lambda bật máy chủ.", FADED)
 				_render_lobby_home()
 				return
-			_set_status("Máy chủ sảnh đang tắt — Lambda đang bật máy chủ (khoảng 1 phút)…", FADED)
+			_set_status("Máy chủ sảnh đang tắt — Lambda đang tạo máy chủ (khoảng 1 phút)…", FADED)
 			await cloud.wake_server()
 			if not await _wait_server_running(120.0):
 				_set_status("Máy chủ sảnh chưa lên. Thử lại sau ít phút.", BAD)
 				_clear_content()
 				_offline_buttons()
 				return
+			# Scale-to-zero: the instance is created on demand, so its public IP only exists
+			# once it is running. Re-read the address before connecting.
+			st = await cloud.server_status()
+			if str(st.get("host", "")) != "":
+				host = str(st.host)
+			if int(st.get("port", 0)) > 0:
+				port = int(st.port)
 	if host == "":
 		_set_status("Chưa có địa chỉ máy chủ sảnh (NEH_GAME_SERVER hoặc /api/server).", BAD)
 		_clear_content()
@@ -442,7 +449,7 @@ func _ensure_lobby(wake := false) -> void:
 	_wire_net()
 	_clear_content()
 	content.add_child(_text("Đang kết nối tới máy chủ sảnh %s:%d…" % [host, port], 17, FADED))
-	if not await _connect_retry(host, port, 40.0):
+	if not await _connect_retry(host, port, 90.0):
 		_set_status("Không kết nối được máy chủ sảnh %s:%d — bấm THỬ LẠI." % [host, port], BAD)
 		_clear_content()
 		_offline_buttons()
