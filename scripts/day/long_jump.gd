@@ -24,7 +24,6 @@ var mark: MeshInstance3D
 var flag: Label3D
 var airborne := false
 var pending := -1.0
-var skill := 0
 
 func setup(school: Node3D) -> void:
 	world = school
@@ -72,7 +71,7 @@ func arm() -> bool:
 # The mark of a take-off: speed along the runway (m/s), and how far behind the board (m).
 func score(speed: float, behind: float) -> float:
 	var run := clampf(speed / 5.2, 0.0, 1.15)
-	var metres := 1.6 + 4.4 * run - behind * 0.9 + skill * 0.04
+	var metres := 1.6 + 4.4 * run - behind * 0.9
 	return snappedf(clampf(metres, 0.5, PIT_NEAR - PIT_FAR - 0.2), 0.01)
 
 func _finish(metres: float, foul: bool) -> void:

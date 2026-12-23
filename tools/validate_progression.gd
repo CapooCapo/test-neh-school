@@ -70,7 +70,7 @@ func validate_guard() -> void:
 			seen.arrive = seen.frames / 60.0
 		# A careful player: hold the breath exactly while he is right outside.
 		gp.test_hold = gp.breath_close
-		if gp.breath_panel.visible: seen.prompt = true
+		if gp.blocks_jump(): seen.prompt = true
 		if gp.breath_held(): seen.held += 1.0 / 60.0
 		seen.lowest = minf(seen.lowest, gp.breath)
 		return gp.part == gp.Part.STEALTH or gp.fail_clock >= 0.0

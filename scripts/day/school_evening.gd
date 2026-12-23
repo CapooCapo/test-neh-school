@@ -1,10 +1,10 @@
 extends Node
 # The evening after a school day (Ngày 2 onwards), in the town (the Ngày 2 flow, PART 9-10):
-#  - From 17:30 the time is Peter's: part-time work pays and adds khéo léo (the courier, the café,
+#  - From 17:30 the time is Peter's: part-time work pays (the courier, the café,
 #    town_world.gd job_done; and two stalls at Chợ Bến Trầu: fixing a radio, sorting books).
 #  - 20:30 the group writes on Tili: they meet at Trà Đá Bác Lực. There everyone says what they
 #    found; Peter shares all he knows, only what is checked, keeps some back, or asks first. Then
-#    the group decides: "10 giờ tối nay" (22:00 at the school gate, Đêm 2) or "Để khi khác" (home
+#    the group decides: "10 giờ tối nay" (22:00 at the school gate, the night) or "Để khi khác" (home
 #    to sleep, the next school day). Still not there at 21:30, the group meets by phone.
 #  - Before the decision the school gate only gives a hint.
 # Every line is a placeholder until the story is written (data/school_day.json "lines").
@@ -123,10 +123,10 @@ func objective() -> Dictionary:
 
 func hint() -> String:
 	var when := "20:30 họp nhóm" if plan == "" else ("tối nay 22:00 vào trường" if plan == "tonight" else "hẹn hôm khác")
-	return "%s · Tan học · %d$ · khéo léo %d · %s" % [world.clock_text(), int(gear.money), int(gear.get("skill", 0)), when]
+	return "%s · Tan học · %d$ · %s" % [world.clock_text(), int(gear.money), when]
 
 func gate_label() -> String:  # same wording as town_story.gd _gate_label
-	return {"later": "Cổng trường đã khóa", "tonight": "Vào trường cùng nhóm · Đêm 2"}.get(plan, "Cổng Trường NEH")
+	return {"later": "Cổng trường đã khóa", "tonight": "Vào trường cùng nhóm"}.get(plan, "Cổng Trường NEH")
 
 func _process(_delta: float) -> void:
 	if leaving or world.ending:
@@ -155,7 +155,7 @@ func at_gate() -> void:
 	if plan != "tonight":
 		world.hud.show_hint("Cả nhóm đã hẹn hôm khác · về nhà nghỉ đi", 4.0)
 		return
-	_leave("ĐÊM 2\n22:00 · Cổng Trường NEH" if world.minutes <= NIGHT_MINUTE else "ĐÊM 2\n%s · Cổng Trường NEH" % world.clock_text(), _to_night)
+	_leave("22:00 · Cổng Trường NEH" if world.minutes <= NIGHT_MINUTE else "%s · Cổng Trường NEH" % world.clock_text(), _to_night)
 
 func rest_at_home() -> void:
 	if plan == "later":
@@ -211,7 +211,7 @@ func _meeting(by_phone: bool) -> void:
 		await choices.say(who("worried"), State.look("worried"), said)
 	await _share()
 	var picked: int = await choices.card(where, "%s\n\n%s" % [line("meeting_ask", "%s hỏi: tối nay có vào trường không?" % who("worried")), _tally()], [
-		"10 giờ tối nay · gặp ở cổng trường", "Để khi khác"], "Tối nay là Đêm 2, để khi khác là thêm một ngày đi học")
+		"10 giờ tối nay · gặp ở cổng trường", "Để khi khác"], "Tối nay vào trường, để khi khác là thêm một ngày đi học")
 	_decide(picked)
 	world.hud.show_hint(objective().text, 6.0)
 
@@ -257,7 +257,7 @@ func _decide(picked: int) -> void:
 	State.save(gear)
 	# The gate's and home's labels follow the plan.
 	for entry in world.interactions:
-		if entry.label in ["Cổng Trường NEH", "Cổng trường đã khóa", "Vào trường cùng nhóm · Đêm 2"]:
+		if entry.label in ["Cổng Trường NEH", "Cổng trường đã khóa", "Vào trường cùng nhóm"]:
 			entry.label = gate_label()
 		elif entry.position == home_door:
 			entry.label = "Về nhà ngủ · sang ngày mới" if plan == "later" else "Về nhà nghỉ tới 21:45"
@@ -288,12 +288,9 @@ func repair_job() -> void:
 		await choices.card("Sửa radio", "%s vẫn tốt. Đọc lại triệu chứng." % CHECKS[guess], ["Kiểm tra tiếp"])
 	world.spend(15)
 	State.mark(gear, "repair_done_%d" % _today())
-	var first := State.mark(gear, "repair_job_completed")
+	State.mark(gear, "repair_job_completed")
 	gear.money = int(gear.money) + REPAIR_PAY
 	var reward := "+%d$" % REPAIR_PAY
-	if first or tries == 1:
-		State.train(gear)
-		reward += " · +1 khéo léo (%d)" % int(gear.skill)
 	State.save(gear)
 	await choices.card("Radio chạy rồi", "Hỏng ở: %s.\n%s\n\n%s" % [fault.part, line("repair_done", "chủ sạp trả công, khen tay nghề"), reward], ["Đóng"])
 

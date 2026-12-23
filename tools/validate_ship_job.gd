@@ -167,9 +167,9 @@ func run() -> void:
 	check(phone.maps.destination == graph.place_node("ship"), "the map points at the office")
 	job._update_guide()
 	check(town.hud.route_line.size() > 1 and job.guide.contains(" m"), "the HUD shows the way (%s)" % job.guide)
-	check(town.guide.trail() != null and town.guide.trail().mesh != null and town.guide.trail().mesh.get_surface_count() == 1, "and the route is painted on the road in the world")
-	var ribbon: AABB = town.guide.trail().mesh.get_aabb()
-	check(ribbon.size.y < 3.0 and ribbon.size.x + ribbon.size.z > 10.0, "as a flat ribbon %.0f m by %.0f m" % [ribbon.size.x, ribbon.size.z])
+	check(town.guide.active() and town.guide.label == job.SHORT and town.find_child("RouteTrail", true, false) == null, "the route is there, with nothing painted on the road")
+	_check_turns(town)
+	await _check_docked_phone(town)
 	job._last_offer_phase = -1
 	await process_frame
 	await process_frame
@@ -188,10 +188,10 @@ func run() -> void:
 	await process_frame
 	check(town.tracked == "story" and town.hud.goal.text.contains("Cốt truyện · T: đổi sang Giao hàng"), "T switches to the story line")
 	await create_timer(0.6).timeout
-	check(job.guide == "" and town.hud.route_line.is_empty() and town.guide.trail().mesh == null, "and the job's route disappears from the map and the road")
+	check(job.guide == "" and town.hud.route_line.is_empty() and not town.guide.active() and not town.phone.docked, "and the job's route disappears from the maps, the phone from the corner")
 	town.cycle_quest()
 	job._update_guide()
-	check(town.tracked == "job" and town.hud.route_line.size() > 1 and town.guide.trail().mesh != null, "T again brings the job's route back")
+	check(town.tracked == "job" and town.hud.route_line.size() > 1 and town.guide.active(), "T again brings the job's route back")
 
 	print("\n-- drop-offs win over whoever stands beside them")
 	for id in job.POOL:
@@ -233,6 +233,7 @@ func run() -> void:
 	check(job.current == 2 and maps.destination == job.orders[2].node, "choosing a parcel on the phone sets the target")
 	job._update_guide()
 	check(job.objective().text.contains("Giao kiện"), "the goal line names the parcel")
+	check(town.guide.label == job.orders[2].label and town.guide.detail == "Kiện 1/4", "and so does the route: %s, %s" % [town.guide.label, town.guide.detail])
 
 	print("\n-- the recipient and the delivery box")
 	check(job.orders.all(func(order): return is_instance_valid(order.recipient) and order.recipient.global_position.distance_to(order.position) < 1.2 and order.entry.position == order.recipient.global_position), "a recipient waits at every drop-off")
@@ -287,7 +288,7 @@ func run() -> void:
 	town.spend(30)
 	before = story.gear.money
 	job.abort()
-	check(town.guide.trail().mesh == null, "the ribbon is gone with the shift")
+	check(not town.guide.active(), "the route is gone with the shift")
 	check(not job.active and story.gear.money == before + 10, "an interrupted shift still pays the hours worked (%d -> %d)" % [before, story.gear.money])
 	town.minutes = town.DAY_END - 60
 	job.talk()
@@ -299,3 +300,59 @@ func run() -> void:
 	Gear.write(saved)
 	print("\n%s" % ("ALL PASSED" if failures == 0 else "%d FAILED" % failures))
 	quit(1 if failures > 0 else 0)
+
+# Turns called left or right as they are ridden, on two streets laid out by hand and on the real map.
+func _check_turns(town: Node3D) -> void:
+	var graph: RefCounted = town.road_graph
+	var wrong := 0
+	var turns := 0
+	var ids: Array = town.job.POOL
+	for a in ids:
+		for b in ids:
+			if a == b: continue
+			var found: Dictionary = graph.route(graph.place_node(a), graph.place_node(b), 600.0, true)
+			if not found.found or found.edges.is_empty(): continue
+			var step: Dictionary = town.guide._next_turn(found)
+			if step.kind == "arrive": continue
+			turns += 1
+			# Seen from the junction: is the way out on the left or on the right of the way in?
+			var at: Vector2 = graph.positions[step.node]
+			var k := 0
+			for i in range(found.polyline.size()):
+				if found.polyline[i].distance_to(at) < found.polyline[k].distance_to(at): k = i
+			var before: Vector2 = at - found.polyline[maxi(k - 3, 0)]
+			var after: Vector2 = found.polyline[mini(k + 3, found.polyline.size() - 1)] - at
+			# Facing `before` with y to the south, the right hand points along (-y, x).
+			var right := Vector2(-before.y, before.x).dot(after) > 0.0
+			if right != (step.kind == "right"): wrong += 1
+	check(turns > 10 and wrong == 0, "left and right are called right on %d routes (%d wrong)" % [turns, wrong])
+
+func _check_docked_phone(town: Node3D) -> void:
+	var player: CharacterBody3D = town.player
+	var phone: Control = town.phone
+	var maps: Control = phone.maps
+	var back := player.global_position
+	await create_timer(0.6).timeout
+	var shown := Rect2(phone.shell.get_global_transform() * Vector2.ZERO, phone.shell.size * phone.shell.scale)
+	check(phone.docked and phone.shell.visible and not phone.is_open() and not phone.veil.visible and player.enabled, "the phone itself lies in the corner and he can still walk")
+	check(shown.position.x < 40.0 and town.hud.get_viewport_rect().encloses(shown) and absf(shown.size.y - phone.DOCK_HEIGHT) < 1.0, "small, on the left and whole: %s" % shown)
+	check(maps.visible and maps.live and maps.map_live.visible and not maps.nav_box.is_visible_in_tree(), "with its map app guiding")
+	check(maps.live_eta.text.contains(" m") and maps.live_turn.text != "" and maps.live_place.text.contains(town.guide.label), "the time, the turn and the place: %s / %s / %s" % [maps.live_eta.text, maps.live_turn.text, maps.live_place.text])
+	var me := Vector2(player.global_position.x, player.global_position.z)
+	check(Rect2(Vector2.ZERO, maps.map_live.size).has_point(maps.map_live.to_screen(me)), "the map follows him")
+	player.global_position = player.bike.global_position
+	player.toggle_bike()
+	await create_timer(0.3).timeout
+	check(phone.docked and player.bike.find_children("*Phone*", "", true, false).is_empty(), "riding too, and there is no phone on the scooter")
+	player.toggle_bike()
+	player.global_position = back
+	town.toggle_phone()
+	await create_timer(1.8).timeout
+	check(phone.is_open() and not phone.docked and not maps.live and phone.home_page.visible and not maps.visible, "Tab lifts it to the middle, on the screen it was left on")
+	phone.open_app("maps")
+	check(maps.nav_box.is_visible_in_tree() and not maps.map_live.visible, "where the map app is whole again")
+	phone.go_home()
+	await create_timer(0.5).timeout
+	town.toggle_phone()
+	await create_timer(1.0).timeout
+	check(phone.docked and not phone.is_open() and maps.live, "put away, it goes back to the corner")

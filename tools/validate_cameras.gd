@@ -1,10 +1,11 @@
 extends SceneTree
 # Night 2's cameras: what a camera sees, the radio call that sends the patrolling guard, the camera
-# room's guard drawn out by a can or the alarm clock and back to his chair, the main switch (15
+# room's guard drawn out by a can and back to his chair, the main switch (15
 # game minutes), the server hacked or smashed (for good, saved), the cans in the bag through a
 # save and a restore.
 # godot --headless --path . --fixed-fps 60 --script tools/validate_cameras.gd
 const CameraSystem := preload("res://scripts/cement/camera_system.gd")
+const Gear := preload("res://scripts/night_gear.gd")
 var failures := 0
 var checks := 0
 
@@ -34,7 +35,25 @@ func hold_e(down: bool) -> void:
 	key.pressed = down
 	Input.parse_input_event(key)
 
+# Plays an outage through: how long it was dark, how long his chair was empty.
+func outage(cams: Node) -> Dictionary:
+	var seen := {"mended": false, "seated": false, "dark": 0.0, "away": 0.0, "patrol_near": INF, "caught": false}
+	for i in range(60 * 240):
+		await physics_frame
+		if cams.mending: seen.mended = true
+		if cams.power_off(): seen.dark += 1.0 / 60.0
+		seen.away += 1.0 / 60.0
+		seen.patrol_near = minf(seen.patrol_near, cams.night.guard.guard.global_position.distance_to(CameraSystem.STORE_LOOKS[1]))
+		if cams.night.fail_clock >= 0.0: seen.caught = true
+		if not cams.power_off() and cams.watcher_state == CameraSystem.Watcher.SEATED:
+			seen.seated = true
+			break
+	return seen
+
 func run() -> void:
+	# An empty bag whatever the save holds; the real save is put back after.
+	var backup := FileAccess.get_file_as_bytes(Gear.PATH)
+	Gear.write(Gear.fresh())
 	set_meta("cement_night", true)
 	var school: Node3D = load("res://scenes/school_runtime.tscn").instantiate()
 	root.add_child(school)
@@ -51,7 +70,7 @@ func run() -> void:
 	check(cams.live() and cams.cameras.all(func(c: Node3D) -> bool: return c.live), "All cameras live at the start")
 	check(cams.watcher.visible and cams.watcher_state == CameraSystem.Watcher.SEATED and cams.watcher.task.get("anim", "") == "sit", "The camera room's guard sits at the screens")
 	check(cams.watcher.global_position.distance_to(CameraSystem.SEAT) < 0.05, "He is in his chair in A-106")
-	check(not player.inventory.has("chalk"), "No chalk on Night 2 (cans instead)")
+	check(not player.inventory.has("chalk"), "No free chalk: only what was bought")
 	var label: Label3D = null
 	for node in school.get_node("Architecture").get_children():
 		if node is Label3D and node.text.begins_with("A-106"): label = node
@@ -124,10 +143,10 @@ func run() -> void:
 	night.guard.stop()
 	# With the power off no camera hears anything: nobody is called.
 	cams.alert_clock = 0.0
-	night.state.power_until = night.minute() + 5.0
+	night.state.power_out = true
 	cams._apply_power()
 	check(cams._camera_hearing(by_cam, 22.0) == null, "Cameras off: nothing far away reaches him")
-	night.state.power_until = -1.0
+	night.state.power_out = false
 	cams._apply_power()
 	# Running past the camera room: he hears it and comes out to look, but hearing alone never
 	# catches anyone.
@@ -146,17 +165,6 @@ func run() -> void:
 		await physics_frame
 		if cams.watcher_state == CameraSystem.Watcher.SEATED: break
 	check(cams.watcher_state == CameraSystem.Watcher.SEATED and night.fail_clock < 0.0, "Finds nobody and sits down again")
-	# The alarm clock.
-	cams._set_alarm()
-	await frames(roundi(CameraSystem.ALARM_DELAY * 60) + 10)
-	check(cams.ringing and cams.watcher_state == CameraSystem.Watcher.AWAY, "The alarm clock rings and he goes to it")
-	var stopped := false
-	for i in range(60 * 60):
-		await physics_frame
-		if not cams.ringing: stopped = true
-		if stopped and cams.watcher_state == CameraSystem.Watcher.SEATED: break
-	check(stopped, "He switches the alarm off")
-	check(cams.watcher_state == CameraSystem.Watcher.SEATED, "and goes back to his chair")
 	# Cans: from the snack table into the bag, kept by a save, given back by a restore.
 	var can: Node3D = cams.can_items["table_1"]
 	can.interact(player)
@@ -195,13 +203,59 @@ func run() -> void:
 	check(pick != null and pick.interact(player) and player.inventory.count("can") == 1, "E picks it up again")
 	# The main switch.
 	cams.sit()
-	cams._cut_power()
-	await frames(2)
+	player.flashlight.hide()
+	player.global_position = Vector3(-23.5, 3.95, 30.0)
+	night.guard.start(night.minute())
+	await frames(30)
+	var lit: float = school.normal_environment.ambient_light_energy
+	cams.breaker.interact(player)
+	await frames(30)
 	check(cams.power_off() and not cams.live() and not cams.cameras[0].live, "The main switch puts the cameras out")
 	check(cams.status_text().contains("mất điện"), "HUD: no power")
-	night.add_minutes(CameraSystem.POWER_MINUTES + 0.5)
-	await frames(3)
-	check(not cams.power_off() and cams.live() and cams.cameras[0].live, "Power back after %d game minutes" % roundi(CameraSystem.POWER_MINUTES))
+	check(school.local_lights.all(func(l: Node3D) -> bool: return not l.visible) and not school.get_node("SaveRoomLamp").visible, "The school's lamps are out, the save room's too")
+	check(cams.lamp_glass.size() > 100 and cams.lamp_glass.keys().all(func(n: Node) -> bool: return n.material_override == cams.dead_glass), "%d lamps have stopped glowing" % cams.lamp_glass.size())
+	check(school.normal_environment.ambient_light_energy < lit * 0.5, "It is darker everywhere")
+	night.computer.open_ui()
+	check(not night.computer.screen_face.visible and not night.computer.ui_open(), "The principal's computer is dead")
+	check(cams.watcher_state == CameraSystem.Watcher.AWAY, "The watcher leaves his chair for the switch")
+	check(patrol.task.get("do", "") in ["face", "walk"] and patrol.tasks.any(func(t: Dictionary) -> bool: return t.get("to", Vector3.ZERO) == CameraSystem.STORE_LOOKS[1]), "The patrolling guard goes to look round the store")
+	var out := await outage(cams)
+	check(out.mended and out.dark > 45.0 and out.dark < 90.0, "He mends it himself: dark for %.0f s" % out.dark)
+	check(cams.live() and cams.cameras[0].live and school.get_node("SaveRoomLamp").visible and night.computer.powered, "Cameras, lamps and computer are back")
+	check(cams.lamp_glass.keys().all(func(n: Node) -> bool: return n.material_override != cams.dead_glass) and is_equal_approx(school.normal_environment.ambient_light_energy, lit), "The glow and the light are back as they were")
+	check(out.seated and out.away > 95.0 and out.away < 160.0, "Nobody at the screens for %.0f s" % out.away)
+	check(out.patrol_near < 1.5, "The patrolling guard did look round the store (%.1f m)" % out.patrol_near)
+	check(not out.caught, "Nobody was caught meanwhile")
+	# The second time with the fuse gone; caught in the dark, the night goes back to how the save had it.
+	night._save("power on")
+	cams.breaker.interact(player)
+	cams.breaker.interact(player)
+	check(night.state.fuse_taken and night.state.fuse_missing and cams.breaker.prompt == "Cầu dao đang ngắt", "E again takes the fuse, once")
+	night._fail("test")
+	await frames(roundi(night.FAIL_SECONDS * 60) + 10)
+	check(not cams.power_off() and not night.state.fuse_taken and night.state.power_cuts == 1 and not school.progression.blackout, "Caught: power, fuse and count as they were at the save")
+	cams.breaker.interact(player)
+	cams.breaker.interact(player)
+	night._save("dark")
+	night._fail("test")
+	await frames(roundi(night.FAIL_SECONDS * 60) + 10)
+	check(cams.power_off() and cams.watcher_state == CameraSystem.Watcher.AWAY, "Saved in the dark: dark again after a restore, and he sets off again")
+	night.guard.stop()
+	var longer := await outage(cams)
+	check(longer.mended and longer.dark > out.dark + 20.0, "Without the fuse he needs longer: %.0f s" % longer.dark)
+	check(cams.breaker.prompt.contains("khóa"), "After the second time the box is locked")
+	cams.breaker.interact(player)
+	check(not cams.power_off(), "and cannot be cut again")
+	# He never gets there: the power comes back by itself.
+	night.state.power_cuts = 1
+	cams.breaker.interact(player)
+	cams.watcher.run([])
+	cams.outage = CameraSystem.OUTAGE_LIMIT - 0.1
+	await frames(20)
+	check(not cams.power_off(), "The power never stays off for good")
+	cams.sit()
+	night.guard.stop()
+	await frames(2)
 	# The server: he sees anyone at the rack while he sits there.
 	night._save("before rack")
 	player.global_position = CameraSystem.RACK + Vector3(0, 0, 0.9)
@@ -238,5 +292,9 @@ func run() -> void:
 		player.use_selected_item()
 		await frames(70)
 	check(night.state.server and cams.hits == CameraSystem.SMASH_HITS and night.fail_clock < 0.0, "%d blows of the axe wreck the server" % CameraSystem.SMASH_HITS)
+	if backup.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Gear.PATH))
+	else:
+		FileAccess.open(Gear.PATH, FileAccess.WRITE).store_buffer(backup)
 	print("RESULT / %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)

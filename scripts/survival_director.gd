@@ -185,12 +185,12 @@ func _finish_dawn() -> void:
 	world.normal_environment.sky.sky_material.set_shader_parameter("dawn_amount", 1.0)
 	world.player.enabled = false
 	world.player.velocity = Vector3.ZERO
-	var survived := "06:00 · HOÀN THÀNH ĐÊM 1\nBạn đã trụ được tới sáng."
+	var survived := "06:00 · TRỜI SÁNG\nBạn đã trụ được tới sáng."
 	if world.team != null:
-		survived = "06:00 · HOÀN THÀNH ĐÊM 1\nTrời sáng, bác bảo vệ mở cổng. %d/%d người trong nhóm còn trụ được." % [world.team.remaining(), world.team.members.size()]
-	end_text.text = (survived if won else "06:00 · ĐÊM 1 THẤT BẠI") + ("\n\nEnter · Về nhà ngủ · R · Chơi lại" if won else "\n\nR · Chơi lại")
+		survived = "06:00 · TRỜI SÁNG\nTrời sáng, bác bảo vệ mở cổng. %d/%d người trong nhóm còn trụ được." % [world.team.remaining(), world.team.members.size()]
+	end_text.text = (survived if won else "06:00 · THẤT BẠI") + ("\n\nEnter · Về nhà ngủ · R · Chơi lại" if won else "\n\nR · Chơi lại")
 	if online_client:
-		end_text.text = (survived if won else "06:00 · ĐÊM 1 THẤT BẠI") + "\n\nEsc · Về sảnh chờ"
+		end_text.text = (survived if won else "06:00 · THẤT BẠI") + "\n\nEsc · Về sảnh chờ"
 	if world.test_cheats.used_this_run:
 		end_text.text += "\nTEST · Có dùng cheat trong lượt này"
 	end_panel.show()
@@ -201,7 +201,7 @@ func _finish_dawn() -> void:
 	dawn_reached.emit()
 
 # Night 1: everyone left is caught at the same moment.
-func team_lost() -> void:
+func team_lost(why := "") -> void:
 	if finished:
 		return
 	world.journal.close()
@@ -210,9 +210,9 @@ func team_lost() -> void:
 	finished = true
 	won = false
 	world.player.velocity = Vector3.ZERO
-	end_text.text = "ĐÊM 1 THẤT BẠI\nCả nhóm đều đã bị bác bảo vệ bắt.\n\nR · Chơi lại"
+	end_text.text = "THẤT BẠI\nCả nhóm đều đã bị bác bảo vệ bắt.\n\nR · Chơi lại"
 	if online_client:
-		end_text.text = "ĐÊM 1 THẤT BẠI\nCả nhóm đều đã bị bác bảo vệ bắt.\n\nEsc · Về sảnh chờ"
+		end_text.text = ("THẤT BẠI\nCả nhóm đều đã bị bác bảo vệ bắt." if why.is_empty() else why) + "\n\nEsc · Về sảnh chờ"
 	end_panel.show()
 	bell.stop()
 	midnight_bell.stop()
@@ -251,7 +251,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if active and not world.progression.tutorial_active():
 		hunt_remaining = maxf(0, hunt_remaining - delta)
-		bell_clock -= delta
+		# On a game client the bell rings when the server's does (online_play.gd).
+		bell_clock -= 0.0 if online_client else delta
 		if bell_clock <= 0:
 			trigger_hunt()
 			bell_clock = 55 if run_time < 180 else 38

@@ -11,7 +11,9 @@ extends Control
 #              (Held-Karp, route_planner.gd) against always riding to the nearest one, redone from
 #              where the player stands every time the app is shown.
 # The phone is only ever in hand while standing still, so the route is worked out when the app is
-# shown, not while riding.
+# shown, not while riding. Docked in the corner (home_phone.gd dock), the app is
+# "live" instead: only the map, following the player along the route the town guides, and in big
+# letters the time left, the next turn and the place.
 const Kit := preload("res://scripts/home/phone/phone_kit.gd")
 const Planner := preload("res://scripts/town/route_planner.gd")
 const BRAND := Color(0.16, 0.45, 0.95)
@@ -28,6 +30,12 @@ const BEST_COLOUR := Color(0.16, 0.45, 0.95)
 const GREEDY_COLOUR := Color(0.95, 0.45, 0.08)
 const SHOWS := [["best", "Tốt nhất"], ["greedy", "Gần nhất"], ["both", "Cả hai"]]
 const EVENTS_PER_SECOND := 8.0
+# How far the live map reaches from the player (metres), standing and at full speed.
+const LIVE_NEAR := 30.0
+const LIVE_FAR := 55.0
+const LIVE_RECT := Rect2(0, 56, 400, 584)
+# The live map is seen small: its marks are drawn this much bigger.
+const LIVE_MARKS := 2.0
 const SPEEDS := [1.0, 2.0, 4.0]
 const CAPTIONS := {
 	"dijkstra": "Dijkstra lan ra như sóng từ điểm xuất phát: luôn chốt giao lộ có thời gian tới nhỏ nhất, nên mọi hướng đều được xét cho tới khi chạm đích.",
@@ -88,6 +96,12 @@ signal destination_picked(node: int, label: String)
 signal guidance_stopped
 var guiding := false
 var stop_button: Button
+var live := false
+var map_live: MapView
+var live_box: VBoxContainer
+var live_eta: Label
+var live_turn: Label
+var live_place: Label
 
 # One map on the screen: a world-space window that glides to where the app wants it.
 class MapView extends Control:
@@ -141,6 +155,7 @@ func build(town: Node3D) -> void:
 	map_a = _map("route")
 	map_b = _map("astar")
 	_build_panel()
+	_build_live()
 	set_mode("nav")
 	visibility_changed.connect(_on_visibility)
 
@@ -162,6 +177,50 @@ func _bounds_of_roads() -> Rect2:
 	# The school's gate and the front of its grounds.
 	box = box.expand(SCHOOL_GROUNDS.position + Vector2(30, 70))
 	return box.grow(30.0)
+
+# ---- docked in the corner -------------------------------------------------------------------
+
+func _build_live() -> void:
+	map_live = _map("live")
+	map_live.position = LIVE_RECT.position
+	map_live.size = LIVE_RECT.size
+	map_live.hide()
+	live_box = VBoxContainer.new()
+	live_box.position = Vector2(20, LIVE_RECT.end.y + 6)
+	live_box.size = Vector2(360, 0)
+	live_box.add_theme_constant_override("separation", 0)
+	add_child(live_box)
+	live_eta = Kit.text("", 42, Kit.INK, live_box, true)
+	live_turn = Kit.wrapped("", 30, BRAND, live_box, 360, true)
+	live_place = Kit.wrapped("", 22, Kit.GREY, live_box, 360)
+	live_box.hide()
+
+func set_live(on: bool) -> void:
+	live = on
+	map_live.visible = on
+	live_box.visible = on
+	for child in get_children():
+		if child is Control and not child in [map_live, live_box] and child != get_child(0):
+			child.visible = not on
+	if on:
+		# Opens on the player, not gliding in from where it was last seen.
+		map_live.view = view_for(map_live)
+		_refresh_live()
+	else:
+		_refresh()
+
+func _refresh_live() -> void:
+	var guide: Node = world.guide
+	if not guide.active():
+		return
+	if guide.arrived:
+		live_eta.text = "Đã tới nơi"
+		live_turn.text = "Tìm người nhận trước cửa" if world.job.active and world.tracked == "job" else ""
+	else:
+		live_eta.text = "%s · %d m" % [_duration(guide.route.seconds), int(guide.route.length)]
+		live_turn.text = guide.say_next()
+	live_turn.visible = live_turn.text != ""
+	live_place.text = "Tới " + guide.label + ("" if guide.detail == "" else " · " + guide.detail)
 
 # ---- panel ----------------------------------------------------------------------------------
 
@@ -472,6 +531,9 @@ func _total_events() -> int:
 	return traces[algo].events.size()
 
 func _process(delta: float) -> void:
+	if live:
+		_refresh_live()
+		return
 	if not is_visible_in_tree() or traces.is_empty() or mode == "nav" or mode == "dispatch":
 		return
 	if playing:
@@ -483,6 +545,8 @@ func _process(delta: float) -> void:
 # ---- text and layout ------------------------------------------------------------------------
 
 func _refresh() -> void:
+	if live:
+		return
 	nav_box.visible = mode == "nav"
 	if stop_button != null:
 		stop_button.visible = guiding and mode == "nav"
@@ -623,7 +687,12 @@ func _road_names(edges: Array) -> String:
 # The part of the world a map should show right now.
 func view_for(map: MapView) -> Rect2:
 	var box := bounds_all
-	if map.kind == "route" and not nav.is_empty() and nav.found:
+	if map.kind == "live":
+		# Further off when he rides fast, and leaning the way he goes.
+		var pace: float = clampf(absf(world.player.speed) / world.player.TOP_SPEED, 0.0, 1.0) if world.player.riding() else 0.0
+		var reach := lerpf(LIVE_NEAR, LIVE_FAR, pace)
+		box = Rect2(_player_xz() + _facing() * reach * 0.35, Vector2.ZERO).grow(reach)
+	elif map.kind == "route" and not nav.is_empty() and nav.found:
 		box = Rect2(_player_xz(), Vector2.ZERO)
 		for p in nav.polyline:
 			box = box.expand(p)
@@ -677,6 +746,10 @@ func _paint_school(map: MapView) -> void:
 	map.draw_string_outline(font, at, SCHOOL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(1, 1, 1, 0.92))
 	map.draw_string(font, at, SCHOOL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.16, 0.36, 0.6))
 
+# Which way the player faces, on the map.
+func _facing() -> Vector2:
+	return Vector2.UP.rotated(-(world.player.heading if world.player.riding() else world.player.look_yaw))
+
 func paint(map: MapView) -> void:
 	var s := map.scale_factor()
 	map.draw_rect(Rect2(Vector2.ZERO, map.size), MAP_BACKDROP)
@@ -694,7 +767,10 @@ func paint(map: MapView) -> void:
 		var width := maxf(2.4, road.width * 0.5 * s)
 		map.draw_polyline(line, _slowness(road.kind), width, true)
 	if s > 0.8:
-		_street_names(map, s)
+		_street_names(map, s, 22 if map.kind == "live" else 10)
+	if map.kind == "live":
+		_paint_live(map)
+		return
 	if map.kind == "route":
 		_paint_route(map, s)
 	elif map.kind == "dispatch":
@@ -713,7 +789,7 @@ func paint(map: MapView) -> void:
 		map.draw_string(font, Vector2(12, 22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Kit.INK)
 	map.draw_rect(Rect2(Vector2.ZERO, map.size), Color(0.72, 0.74, 0.72), false, 2.0)
 
-func _street_names(map: MapView, s: float) -> void:
+func _street_names(map: MapView, s: float, size_px := 10) -> void:
 	var font := ThemeDB.fallback_font
 	for road in plan.roads:
 		if road.kind == "alley" or road.kind == "country":
@@ -723,14 +799,43 @@ func _street_names(map: MapView, s: float) -> void:
 			continue
 		if road.length * s < 90.0:
 			continue
-		map.draw_string_outline(font, mid + Vector2(-30, -6), road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(1, 1, 1, 0.9))
-		map.draw_string(font, mid + Vector2(-30, -6), road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.30, 0.32, 0.30))
+		map.draw_string_outline(font, mid + Vector2(-3.0 * size_px, -0.6 * size_px), road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, maxi(3, size_px / 4), Color(1, 1, 1, 0.9))
+		map.draw_string(font, mid + Vector2(-3.0 * size_px, -0.6 * size_px), road.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(0.30, 0.32, 0.30))
 
 func _screen_line(map: MapView, points: PackedVector2Array) -> PackedVector2Array:
 	var line := PackedVector2Array()
 	for p in points:
 		line.append(map.to_screen(p))
 	return line
+
+func _paint_live(map: MapView) -> void:
+	var line := _screen_line(map, world.guide.ahead())
+	if line.size() > 1:
+		map.draw_polyline(line, Color.WHITE, 9.0 * LIVE_MARKS, true)
+		map.draw_polyline(line, BRAND, 5.5 * LIVE_MARKS, true)
+	for order in orders:
+		if not order.done:
+			var at := map.to_screen(graph.positions[order.node])
+			map.draw_circle(at, 6.0 * LIVE_MARKS, Color.WHITE)
+			map.draw_circle(at, 4.5 * LIVE_MARKS, GREEDY_COLOUR)
+	if not world.hud.targets.is_empty():
+		var goal: Vector3 = world.hud.targets[0].position
+		# Held at the edge of the map while the place is further off.
+		var spot := map.to_screen(Vector2(goal.x, goal.z)).clamp(Vector2(20, 46), map.size - Vector2(20, 10))
+		_bigger(map, spot)
+		_pin(map, map.view.get_center() + (spot - map.size * 0.5) / map.scale_factor(), Color(0.90, 0.22, 0.18))
+	# The dot is the app's own; the wedge says which way he faces, as the map keeps north up.
+	var me := map.to_screen(_player_xz())
+	var way := _facing()
+	var side := Vector2(-way.y, way.x)
+	_bigger(map, me)
+	map.draw_colored_polygon(PackedVector2Array([me + way * 19.0, me + way * 7.0 + side * 8.0, me + way * 7.0 - side * 8.0]), BRAND)
+	_you(map, _player_xz())
+	map.draw_set_transform(Vector2.ZERO)
+
+# What is drawn next at `at` comes out LIVE_MARKS times as big.
+func _bigger(map: MapView, at: Vector2) -> void:
+	map.draw_set_transform(at * (1.0 - LIVE_MARKS), 0.0, Vector2.ONE * LIVE_MARKS)
 
 func _paint_route(map: MapView, s: float) -> void:
 	if nav.is_empty() or not nav.found:

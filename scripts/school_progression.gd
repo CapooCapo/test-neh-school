@@ -188,10 +188,10 @@ func current_goal() -> String:
 		Stage.BASEMENT_DESCENT: return "Sàn phòng kỹ thuật sụp!"
 		Stage.CORRIDOR_RUN: return "CHẠY! · WASD di chuyển · SHIFT chạy · SPACE nhảy · CTRL trượt khi lấy đà"
 		Stage.SURVIVE_NIGHT: return "Trụ tới 06:00 · Đừng để bác bảo vệ bắt cả nhóm"
-	return "Bình minh · Đêm 1 kết thúc"
+	return "Bình minh · Đêm đã qua"
 
 func journal_context() -> String:
-	var text := ("ĐÊM 1\n" if world.get_tree().has_meta("night_one") else "ĐÊM 0 · MỞ ĐẦU\n") + current_goal()
+	var text := "TRƯỜNG NEH\n" + current_goal()
 	if evidence.has("clip"): text += "\n\nPhòng 103 sáng đèn dù trường đã cắt điện. Trên sàn chỉ có một chiếc cài tóc nhựa hồng bị gãy đôi, mất một cánh hoa."
 	if restroom != null and restroom.broken: text += "\n\nVừa nhặt cài tóc thì có tiếng kính vỡ ở tầng 2, ngay phía trên. Gương trong nhà vệ sinh A-203 rơi xuống, làm bể vòi nước; nước tràn ra hành lang và thấm xuống trần phòng 103."
 	if evidence.has("mirror"): text += "\n\nTrong tủ đồ của nhà vệ sinh, giữa đám gián và nhện, có một chiếc gương cầm tay bị vỡ. Ai đó đã cất nó ở đây."

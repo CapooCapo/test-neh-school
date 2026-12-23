@@ -28,7 +28,7 @@ godot --path . --script tools/validate_phone.gd --resolution 1600x900           
 node hub/test/webs.js ; node hub/test/game_link.js
 ```
 
-`validate_runtime.gd` and `validate_chess_play.gd` are known red (see handoff). Screenshots come from `tools/capture_*.gd` (need a display) and are written to `docs/*.png`.
+`validate_runtime.gd` is known red (see handoff). Screenshots come from `tools/capture_*.gd` (need a display) and are written to `docs/*.png`.
 
 ## Architecture
 

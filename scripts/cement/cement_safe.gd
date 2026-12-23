@@ -1,7 +1,5 @@
 extends Node
-# The safe in the sealed room and the note with its code.
-# - The note: folded in four, lying in the principal's desk drawer beside the old photo
-#   (cement_night.gd _build_photo); it can be taken whenever the drawer is open.
+# The safe in the sealed room; its code is found with torn_note.gd.
 # - The safe: on the west wall, facing the hole. E brings up the keypad (safe_keypad.gd); the
 #   right code swings the door open, a wrong one costs a game minute. Inside lies the photo
 #   (deal_photo.gd); E takes it and holds it up (photo_card.gd), the date on its back.
@@ -12,9 +10,6 @@ const Item := preload("res://scripts/cement/cement_item.gd")
 const DealPhoto := preload("res://scripts/cement/deal_photo.gd")
 const Keypad := preload("res://scripts/cement/safe_keypad.gd")
 const PhotoCard := preload("res://scripts/cement/photo_card.gd")
-# The code is drawn anew for each night (random_code, kept in the night's state so a restore
-# keeps it). The note's place in the drawer, beside the photo, and its box for E.
-const PAPER_IN_DRAWER := Vector3(0.175, -0.045, -0.13)
 const DATE := "13/12/2010"
 # Against the sealed room's west wall (tools/build_map.gd SEALED_ROOM), its door towards +x.
 const SAFE_AT := Vector3(-35.6, 0.05, -45.8)
@@ -31,13 +26,12 @@ var door_goal := 0.0
 var use: Node3D
 var keypad_screen: Label3D
 var inside_photo: MeshInstance3D
-var paper: Node3D
 var keypad: Control
 var card: Control
 var photo_image: Image
 var photo_texture: Texture2D
 
-# Four digits, not all the same.
+# Four digits, not all the same. Drawn anew for each night and kept in the night's state.
 static func random_code(rng: RandomNumberGenerator = null) -> String:
 	if rng == null:
 		rng = RandomNumberGenerator.new()
@@ -55,7 +49,6 @@ func setup(chapter: Node, school: Node3D) -> void:
 	world = school
 	name = "CementSafe"
 	_build_safe()
-	_build_paper()
 	var layer: Node = world.get_node("HUD").get_child(0)
 	keypad = Keypad.new()
 	layer.add_child(keypad)
@@ -211,52 +204,9 @@ func take_photo() -> void:
 func show_photo() -> void:
 	card.open_photo(photo_texture, DATE)
 
-# --- The note with the code ---
-
-func _build_paper() -> void:
-	paper = Item.new()
-	paper.name = "CodeNote"
-	paper.size = Vector3(0.11, 0.06, 0.14)
-	paper.position = PAPER_IN_DRAWER
-	paper.prompt = "E / Lấy mẩu giấy gấp tư"
-	paper.on_use = take_paper
-	night.drawer.add_child(paper)
-	var sheet := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.08, 0.11)
-	sheet.mesh = quad
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.92, 0.9, 0.8)
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	sheet.material_override = mat
-	# Lying flat in the drawer, a little askew.
-	sheet.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
-	sheet.rotation.y = -0.25
-	paper.visual.add_child(sheet)
-	# The fold across its middle.
-	var fold := MeshInstance3D.new()
-	var line := QuadMesh.new()
-	line.size = Vector2(0.08, 0.003)
-	fold.mesh = line
-	var crease := StandardMaterial3D.new()
-	crease.albedo_color = Color(0.7, 0.68, 0.6)
-	fold.material_override = crease
-	fold.position = Vector3(0, 0, 0.0005)
-	sheet.add_child(fold)
-
-func take_paper() -> void:
-	night.state.paper = true
-	world.soundscape.cue("paper", -16)
-	_refresh()
-	card.open_paper(night.state.code)
-
-func paper_wanted() -> bool:
-	return not night.state.paper and night.drawer_goal > 0.0
-
 # --- State ---
 
 func _refresh() -> void:
-	paper.set_available(paper_wanted())
 	use.prompt = "E / Nhập mã két sắt" if not night.state.opened else ("E / Lấy tấm ảnh trong két" if not night.state.safe else "E / Xem lại tấm ảnh")
 	inside_photo.visible = not night.state.safe
 	use.set_available(night.state.wall)
@@ -273,8 +223,5 @@ func reset() -> void:
 func _process(delta: float) -> void:
 	door_open = move_toward(door_open, door_goal, delta * 1.2)
 	door.rotation.y = ease(door_open, -1.8) * DOOR_OPEN
-	# The note can be taken while the drawer is open.
-	if paper.visible != paper_wanted():
-		paper.set_available(paper_wanted())
 	if night.state.wall and not use.visible:
 		_refresh()

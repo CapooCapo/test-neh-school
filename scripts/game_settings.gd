@@ -4,7 +4,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const BRIGHTNESS_MIN := 0.8
 const BRIGHTNESS_MAX := 2.5
-const DEFAULTS := {"brightness_value": 1.3, "quality": 1, "volume": 1.0, "fullscreen": false, "mic_enabled": true, "mic_sensitivity": 0.5}
+const DEFAULTS := {"brightness_value": 1.3, "quality": 1, "volume": 1.0, "fullscreen": false, "mic_enabled": true, "mic_sensitivity": 0.5, "mic_device": "Default"}
 static var environments: Array[WeakRef] = []
 
 static func read(key: String) -> Variant:

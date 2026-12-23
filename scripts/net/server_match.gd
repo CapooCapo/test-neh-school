@@ -16,6 +16,14 @@ var end_at := 0.0
 var end_info := {}
 var _clock := 0.0
 var _puppets := {}               # peer -> net_puppet
+var _left := {}                  # peers gone before the school was built
+var _last_key := {}              # peer -> the A or D of its last struggle press
+var _last_press := {}            # peer -> when (ms)
+var _taken := 0                  # which of the night's supplies are gone, a bit for each
+# Faster than fingers: presses closer together than this do not count.
+const PRESS_GAP_MS := 45
+const NOISE_MAX := 40.0
+const DOOR_REACH := 4.5
 
 func start(net_ref: Node, room_code: String, members: Array) -> void:
 	net = net_ref
@@ -28,9 +36,15 @@ func _build() -> void:
 	# would already be hunting stationary puppets while the clients are still on the loading
 	# screen (and a one-player wipe could end the match before its client ever joins).
 	var waited := 0.0
-	while joined.size() < players.size() and waited < JOIN_TIMEOUT:
+	while joined.size() < players.size() - _left.size() and waited < JOIN_TIMEOUT:
 		await get_tree().create_timer(0.25).timeout
 		waited += 0.25
+	# Whoever left while the others were loading is not in the match: his empty body would stand at
+	# the gate, free for ever, and the team could never lose.
+	players = players.filter(func(p): return not _left.has(int(p.get("peer", 0))))
+	if players.is_empty():
+		_close()
+		return
 	world = load("res://scenes/school_runtime.tscn").instantiate()
 	world.set("online_role", "server")
 	world.set("online_players", players)
@@ -47,6 +61,9 @@ func _build() -> void:
 			_puppets[int(entry.peer)] = entry.body
 	built = true
 	_flush_joins()
+	for peer in _puppets.keys():
+		if _left.has(peer) or not joined.has(peer):
+			world.team.disconnect_member(_puppets[peer])
 
 func _flush_joins() -> void:
 	for peer in joined.keys():
@@ -54,6 +71,9 @@ func _flush_joins() -> void:
 			_send_joined(int(peer))
 
 func _send_joined(peer_id: int) -> void:
+	# Loaded on both ends: from here a dead line is noticed in seconds.
+	if net.get_parent().has_method("be_patient"):
+		net.get_parent().be_patient(peer_id, false)
 	net._send(peer_id, "s_match_joined", {"code": code, "you": peer_id, "members": players})
 	_send_state(peer_id)
 	# A client that joins after the match already ended still has to see the result screen.
@@ -74,19 +94,23 @@ func peer_join(peer_id: int, room_code: String) -> void:
 func peer_left(peer_id: int) -> void:
 	if joined.has(peer_id):
 		joined.erase(peer_id)
+	_left[peer_id] = true
 	var puppet = _puppets.get(peer_id)
 	if built and puppet != null and is_instance_valid(world) and world.team != null:
+		puppet.leave_spot()
 		world.team.disconnect_member(puppet)
 
 func on_state(peer_id: int, data: Dictionary) -> void:
 	var puppet = _puppets.get(peer_id)
 	if puppet == null or not is_instance_valid(puppet):
 		return
+	if puppet.status() == 3:
+		return
 	var point = data.get("p", Vector3.ZERO)
 	var yaw := float(data.get("y", 0.0))
-	if point is Vector3:
+	if point is Vector3 and point.is_finite():
 		puppet.set_target(point, yaw)
-	puppet.hidden_now = bool(data.get("h", false))
+	puppet.set_hiding(str(data.get("hs", "")), bool(data.get("hb", false)))
 	puppet.torch_on = bool(data.get("tor", false))
 	puppet.crouching = bool(data.get("cr", false))
 	puppet.rescue_hold = bool(data.get("res", false))
@@ -99,15 +123,38 @@ func on_event(peer_id: int, ev: Dictionary) -> void:
 	if kind == "noise":
 		var point = ev.get("p", Vector3.ZERO)
 		if point is Vector3:
-			world.emit_noise(point, float(ev.get("r", 5.0)), str(ev.get("s", "steps")))
+			world.emit_noise(point, clampf(float(ev.get("r", 5.0)), 0.0, NOISE_MAX), str(ev.get("s", "steps")))
+	elif kind == "door":
+		_on_door(peer_id, int(ev.get("n", -1)), bool(ev.get("o", false)))
+	elif kind == "take":
+		var item := int(ev.get("i", -1))
+		if item >= 0 and item < world.survival.items.size():
+			_taken |= 1 << item
 	elif kind == "struggle":
 		var puppet = _puppets.get(peer_id)
 		if puppet == null or world.team == null:
 			return
 		var entry = world.team.member(puppet)
+		# A then D then A, no faster than fingers: the client is not taken at its word.
+		var key := int(ev.get("key", 0))
+		var now := Time.get_ticks_msec()
+		if key == int(_last_key.get(peer_id, -1)) or now - int(_last_press.get(peer_id, -1000)) < PRESS_GAP_MS:
+			return
+		_last_key[peer_id] = key
+		_last_press[peer_id] = now
 		if entry != null and entry.status == world.team.Status.CARRIED:
 			entry.struggle = minf(1.0, entry.struggle + world.team.STRUGGLE_PRESS / world.team.grip(entry))
 			world.team._broke_free(entry)
+
+# A client opened or shut a door by it. Locked ones stay locked: the answer is in the next state.
+func _on_door(peer_id: int, index: int, open: bool) -> void:
+	var puppet = _puppets.get(peer_id)
+	var list: Array = world.team.doors()
+	if puppet == null or puppet.status() != 0 or index < 0 or index >= list.size():
+		return
+	var door: Node3D = list[index]
+	if door.global_position.distance_to(puppet.target_pos) <= DOOR_REACH and door.is_open != open:
+		door.set_open(open)
 
 func _on_team_event(ev: Dictionary) -> void:
 	var peer_of := int(ev.get("peer", 0))
@@ -145,7 +192,17 @@ func _send_state(to_peer: int) -> void:
 		return
 	var st := {
 		"t": [world.survival.preparation_time, world.survival.run_time, int(world.survival.phase)],
+		"d": world.team.open_doors(),
+		"it": _taken,
+		"b": world.survival.hunt_remaining,
 	}
+	# How far each locked room's lock has been worked, by room number.
+	var locks := {}
+	for door in world.team.jails:
+		var worked: float = world.team.rescue.get(door, 0.0)
+		if worked > 0.0:
+			locks[int(door.get_meta("room_number", 0))] = worked
+	st["rs"] = locks
 	var hunter = world.hunt.hunter if world.hunt != null else null
 	if hunter != null and is_instance_valid(hunter):
 		var clip := 0
@@ -159,7 +216,8 @@ func _send_state(to_peer: int) -> void:
 			elif cname == "documents":
 				clip = 3
 			pace = float(hunter.model.body.animation.speed_scale)
-		st["g"] = {"p": hunter.global_position, "y": hunter.rotation.y, "c": clip, "s": pace}
+		st["g"] = {"p": hunter.global_position, "y": hunter.rotation.y, "c": clip, "s": pace,
+			"st": int(hunter.state), "tg": int(hunter.target.get("peer_id")) if hunter.target != null and hunter.target.get("peer_id") != null else 0}
 	var list := []
 	for entry in world.team.members:
 		var body = entry.body
@@ -177,6 +235,7 @@ func _send_state(to_peer: int) -> void:
 			"iv": float(body.get("invulnerable_time")) > 0.0,
 			"st": entry.struggle,
 			"h": bool(body.is_hidden()),
+			"hs": String(body.hidden_spot.name) if body.get("hidden_spot") != null else "",
 			"tor": bool(body.torch_lit()),
 			"res": bool(body.get("rescue_hold")) if body.get("rescue_hold") != null else false,
 		})

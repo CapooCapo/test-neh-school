@@ -7,7 +7,9 @@
     "computer": "Máy tính",
     "documents": "Tài liệu",
     "trash": "Thùng rác",
-    "browser": "Yà Hú"
+    "browser": "Yà Hú",
+    "photos": "Ảnh điện thoại",
+    "floppy": "Đĩa mềm (A:)"
   },
   "drives": [
     {

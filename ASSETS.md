@@ -136,7 +136,14 @@ Tham khảo hình thái phố (không đưa ảnh vào game): nhà ống và h�
 
 `assets/home/`: giường, tủ lạnh, bồn cầu, chậu rửa từ Poly Pizza, CC0, URL và mã băm ở `assets/town_sources.json`. Sofa, bàn ăn, ghế, bếp, TV, lò vi sóng từ Poly Haven (CC0), nội thất còn lại từ Kenney (CC0). `hub/assets/gaaglu.png` do `tools/build_gaaglu_icon.py` vẽ. `phone_buzz.wav`, `phone_ding.wav` do `tools/build_town_audio.py` tổng hợp.
 
-### Bếp: minigame mì net (`scripts/home/home_kitchen.gd`)
+- **Máy tính của Peter, CC BY 4.0 (bắt buộc ghi công khi phân phối):** "Gaming Desktop PC" by Yolala1232, https://sketchfab.com/3d-models/gaming-desktop-pc-d1d8282c9916438091f11aeb28787b66 , giấy phép https://creativecommons.org/licenses/by/4.0/ . File `assets/home/gaming_desktop_pc.glb` giữ nguyên, thêm ngày 2026-12-23, SHA-256 `4d4c64ac83d97f07623168a2614d00efdb3f7e914973b5e13a1508d1b34d3f9c`. Thay đổi lúc chạy (`scripts/home/home_computer.gd`): bỏ mặt bàn và một dây nguồn, thu nhỏ, gộp lưới, cắt ảnh màn hình chỉ còn hình nền.
+
+- **Ghế của Peter, CC BY 4.0 (bắt buộc ghi công khi phân phối):** "Gaming chair" by snjvsngh_negi, https://sketchfab.com/3d-models/gaming-chair-601afdea98f14c488ee0be0ffb4b92dd , giấy phép https://creativecommons.org/licenses/by/4.0/ . `assets/home/gaming_chair.glb` giữ nguyên, SHA-256 `18209844b80c29b00e2356e08e0122055fcfb08fe2434e7315a68a21cbe3e3ab`. `gaming_chair_plain.jpg` là texture màu đã xóa logo hãng, game dùng bản này.
+- **Bàn của Peter:** dựng bằng code (`scripts/home/home_desk.gd`), không dùng asset.
+
+### Bếp (`scripts/home/home_kitchen.gd`)
+
+Minigame mì net đã gỡ (2026-12-23); một số model và âm thanh dưới đây hiện không còn dùng ở nhà.
 
 Model trong `assets/kitchen/`, đều CC0 1.0, lấy ngày 2026-11-14. Trang gốc, URL tải và SHA-256 nằm ở `assets/kitchen/sources.json`.
 - Poly Pizza: bếp ga đôi "Stove" (MilkAndBanana), "Kitchen Sink" (Kenney, kéo giãn cho vừa khoảng trống trên tủ bếp), "Pot" (Kay Lousberg), "Frying Pan" (CreativeTrio), "Mixing Bowl" (MilkAndBanana, dùng làm tô), "Soda Can" (Kenney, chính là lon Xiteen; chữ XITEEN là Label3D), "Bottle Ketchup" (Kenney, dùng làm chai tương ớt), "Egg", "Egg Cooked", "Meat Sausage", "Leek" (dùng làm hành lá, bóp mỏng lại), "Cooking Spatula" (đều của Kenney), "Chef Knife", "Chopsticks" (MilkAndBanana).

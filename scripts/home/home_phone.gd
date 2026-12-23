@@ -8,6 +8,9 @@ extends Control
 # unlocks by itself a moment later, or at once with a swipe up. Lists are dragged and flung
 # (phone_scroll.gd). A swipe up from the bottom bar goes home; apps zoom out of their icon and
 # back into it. Tab, Esc or a click beside the phone puts it away.
+#
+# In the town it can also be docked: small in the corner of the screen with the map app guiding, while
+# Peter walks or rides (dock, town_world.gd). It is still the same phone; Tab lifts it from there.
 const Kit := preload("res://scripts/home/phone/phone_kit.gd")
 const Fake := preload("res://scripts/home/phone/phone_fake.gd")
 const Tili := preload("res://scripts/home/phone/phone_tili.gd")
@@ -31,6 +34,9 @@ const UNLOCK_AFTER := 0.75
 # A swipe this far up from the bottom bar counts as "go home".
 const SWIPE_HOME := 70.0
 const HOME_ZONE := 46.0
+# Docked: how tall the phone is, and how far from the left and the bottom of the screen.
+const DOCK_HEIGHT := 440.0
+const DOCK_MARGIN := Vector2(26, 92)
 signal reply_chosen(index: int)
 signal thread_opened(id: String)
 signal feed_read
@@ -69,6 +75,8 @@ var badges := {}
 var app_icons := {}
 var app := "home"
 var raised := false
+var docked := false
+var dock_guard: Control
 var locked := true
 var date_text := "Thứ Sáu, 14 tháng 11"
 var motion: Tween
@@ -205,6 +213,12 @@ func _build_overlays() -> void:
 	screen_off.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen_off.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	display.add_child(screen_off)
+	# Docked, it only shows: nothing on it can be pressed.
+	dock_guard = Control.new()
+	dock_guard.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dock_guard.mouse_filter = Control.MOUSE_FILTER_STOP
+	dock_guard.hide()
+	display.add_child(dock_guard)
 
 func _tap_home_bar() -> void:
 	if not locked:
@@ -685,6 +699,9 @@ func toggle() -> void:
 func lift() -> void:
 	if raised:
 		return
+	var from_dock := docked
+	if docked:
+		_leave_dock()
 	raised = true
 	raised_changed.emit(true)
 	if motion != null:
@@ -695,9 +712,11 @@ func lift() -> void:
 	veil.show()
 	_lock()
 	shell.size = _outer()
-	shell.position = rest + Vector2(_outer().x * 0.35, _outer().y * LIFT_DROP)
-	shell.rotation = LIFT_TILT
-	shell.scale = Vector2.ONE * fit * 0.86
+	# Out of the pocket; from the dock it grows from where it is.
+	if not from_dock:
+		shell.position = rest + Vector2(_outer().x * 0.35, _outer().y * LIFT_DROP)
+		shell.rotation = LIFT_TILT
+		shell.scale = Vector2.ONE * fit * 0.86
 	screen_off.modulate.a = 1.0
 	motion = create_tween().set_parallel()
 	motion.tween_property(shell, "position", rest, LIFT_SECONDS).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -725,6 +744,58 @@ func lower() -> void:
 		if not raised:
 			shell.hide()
 			veil.hide())
+
+# In the corner with the map app guiding, or away again. Asked for every frame; it waits for the
+# phone to be put away first.
+func dock(on: bool) -> void:
+	if on == docked or raised or maps == null or (motion != null and motion.is_running()):
+		return
+	if on:
+		docked = true
+		dock_guard.show()
+		veil.hide()
+		lock_page.hide()
+		home_page.hide()
+		fake.hide()
+		tili.hide()
+		for page in extras.values():
+			page.visible = page == maps
+		maps.scale = Vector2.ONE
+		maps.modulate.a = 1.0
+		maps.set_live(true)
+		status_bar.modulate.a = 1.0
+		screen_off.modulate.a = 0.0
+		_set_tint(false)
+		shell.size = _outer()
+		shell.rotation = 0.0
+		shell.scale = Vector2.ONE * DOCK_HEIGHT / _outer().y
+		shell.position = _dock_rest() + Vector2(0, DOCK_HEIGHT)
+		shell.show()
+		motion = create_tween()
+		motion.tween_property(shell, "position", _dock_rest(), 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		return
+	motion = create_tween()
+	motion.tween_property(shell, "position", _dock_rest() + Vector2(0, DOCK_HEIGHT + DOCK_MARGIN.y), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	motion.tween_callback(func():
+		if docked:
+			_leave_dock()
+			shell.hide())
+
+# The shell turns and grows about its middle.
+func _dock_rest() -> Vector2:
+	var small := _outer() * (DOCK_HEIGHT / _outer().y)
+	return Vector2(DOCK_MARGIN.x, get_viewport_rect().size.y - DOCK_MARGIN.y - small.y) + small * 0.5 - _outer() * 0.5
+
+# The app that was open before it was docked is back on the screen.
+func _leave_dock() -> void:
+	docked = false
+	dock_guard.hide()
+	maps.set_live(false)
+	home_page.visible = app == "home"
+	fake.visible = app == "fake"
+	tili.visible = app == "tili"
+	for kind in extras:
+		extras[kind].visible = kind == app
 
 func _set_veil(amount: float) -> void:
 	veil_material.set_shader_parameter("amount", amount)

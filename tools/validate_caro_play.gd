@@ -145,7 +145,7 @@ func run() -> void:
 		if current_scene != town and current_scene != null:
 			moved = true
 			break
-	check(moved and current_scene.scene_file_path == "res://scenes/school_runtime.tscn" and has_meta("night_one"), "after winning, the gate opens Night 1")
+	check(moved and current_scene.scene_file_path == "res://scenes/school_runtime.tscn" and has_meta("cement_night"), "after winning, the gate opens Night 1")
 
 	if backup.is_empty():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Gear.PATH))

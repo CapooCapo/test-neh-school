@@ -37,9 +37,6 @@ static func relate(gear: Dictionary, who: String, amount := 1) -> void:
 static func learn(gear: Dictionary, amount := 1) -> void:
 	gear.knowledge = int(gear.get("knowledge", 0)) + amount
 
-static func train(gear: Dictionary, amount := 1) -> void:
-	gear.skill = int(gear.get("skill", 0)) + amount
-
 # A note in Peter's notebook, once per id. `verified` false: only heard, not checked.
 static func note(gear: Dictionary, id: String, title: String, text: String, verified := false) -> bool:
 	var notes: Array = gear.get("notes", [])

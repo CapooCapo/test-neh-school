@@ -650,9 +650,9 @@ func wants_goal() -> bool:
 func objective() -> Dictionary:
 	if active:
 		var order: Dictionary = orders[current] if current >= 0 else orders[0]
-		return {"text": "Giao kiện %d/%d · %s\n%s" % [delivered_ids.size() + 1, orders.size(), order.label, guide], "position": order.position}
+		return {"text": "Giao kiện %d/%d · %s" % [delivered_ids.size() + 1, orders.size(), order.label], "position": order.position}
 	var text := "Tới %s · Nhận ca giao hàng" % SHORT if offer_accepted else "Tới %s lúc %s · Phỏng vấn" % [SHORT, _clock(_gear().job_appt)]
-	return {"text": "%s\n%s" % [text, guide], "position": _clerk_at}
+	return {"text": text, "position": _clerk_at}
 
 func _process(delta: float) -> void:
 	_boss_entry.label = _boss_label()
@@ -683,8 +683,10 @@ func _update_guide() -> void:
 	if not world.tracks_job():
 		guide = ""
 		return
-	var target: int = orders[current].node if active and current >= 0 else world.road_graph.place_node("ship")
-	world.guide.follow(target)
+	if active and current >= 0:
+		world.guide.follow(orders[current].node, orders[current].label, "Kiện %d/%d" % [delivered_ids.size() + 1, orders.size()])
+	else:
+		world.guide.follow(world.road_graph.place_node("ship"), SHORT)
 	guide = world.guide.text
 
 # ---- the clerk's board ----------------------------------------------------------------------

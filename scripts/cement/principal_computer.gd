@@ -23,6 +23,8 @@ var use: Node3D
 var monitor: Node3D
 var screen_face: MeshInstance3D
 var glow: OmniLight3D
+var power_light: MeshInstance3D
+var powered := true
 
 func setup(chapter: Node, school: Node3D) -> void:
 	night = chapter
@@ -40,6 +42,7 @@ func setup(chapter: Node, school: Node3D) -> void:
 	pc_ui = PrincipalPc.new()
 	world.get_node("HUD").get_child(0).add_child(pc_ui)
 	pc_ui.setup(world)
+	pc_ui.file_read.connect(func() -> void: night.state.file_read = true)
 	# The taskbar shows the night's own time when the chapter keeps one.
 	if night != null and night.has_method("minute"):
 		pc_ui.clock = func() -> String: return clock_text(night.minute())
@@ -55,7 +58,23 @@ func ui_open() -> bool:
 	return pc_ui != null and pc_ui.is_open()
 
 func open_ui() -> void:
+	if not powered: return
+	var state: Dictionary = night.state
+	var first: bool = state.disk and not state.disk_in
+	if first:
+		state.disk_in = true
+		world.soundscape.at("torch", TOWER_AT + Vector3.UP * 0.3, -14)
+	pc_ui.set_media(state.note_photos, night.torn.disk_file() if state.disk_in else {})
 	pc_ui.open()
+	if first: pc_ui.open_app("floppy")
+
+# The main switch (camera_system.gd) takes the computer with it.
+func set_power(on: bool) -> void:
+	powered = on
+	screen_face.visible = on
+	glow.visible = on
+	power_light.visible = on
+	use.prompt = "E / Dùng máy tính" if on else "Máy tính không có điện"
 
 # Game minutes since 22:30 as a wall clock.
 static func clock_text(minutes: float) -> String:
@@ -112,7 +131,7 @@ func _build_tower(root: Node3D) -> void:
 	led_mat.emission_enabled = true
 	led_mat.emission = Color(0.3, 1.0, 0.45)
 	led_mat.emission_energy_multiplier = 3.0
-	_mesh(case, Vector3(0.05, -0.08, front_z + 0.003), Vector3(0.014, 0.014, 0.004), led_mat)
+	power_light = _mesh(case, Vector3(0.05, -0.08, front_z + 0.003), Vector3(0.014, 0.014, 0.004), led_mat)
 	var body := StaticBody3D.new()
 	body.name = "PcTowerBody"
 	var shape := CollisionShape3D.new()

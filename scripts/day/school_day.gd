@@ -93,7 +93,8 @@ const QUESTIONS_PER_PERIOD := 3
 const HOMEWORK_QUESTIONS := 3
 const HOMEWORK_PAY := 5
 const LAB_PAY := 5
-# Long jump: a competition's best from here is worth khéo léo, from the lower mark a friend's praise.
+# Long jump: a competition's best from here earns the contractor's praise, from the lower mark a
+# friend's praise.
 const JUMP_GOOD := 4.5
 const JUMP_FAIR := 3.5
 # The lab's wiring, in the order of the drawing: from the supply's + terminal round to its −.
@@ -371,7 +372,6 @@ func _build_break_places() -> void:
 	jump = LongJump.new()
 	world.add_child(jump)
 	jump.setup(world)
-	jump.skill = int(gear.get("skill", 0))
 	jump.best = float(gear.get("long_jump_best", 0.0))
 	jump.start_spot.on_use = start_jump
 	jump.jumped.connect(_on_jumped)
@@ -1356,13 +1356,11 @@ func _on_lab_solved() -> void:
 	lab.light_bulbs()
 	var reward := ""
 	if State.mark(gear, "circuit_repair_completed"):
-		State.train(gear)
 		State.learn(gear)
 		State.relate(gear, "lab_teacher")
 		gear.money = int(gear.money) + LAB_PAY
-		reward = "\n\n+1 kiến thức · +1 khéo léo (%d) · +%d$ · %s quý bạn hơn" % [int(gear.skill), LAB_PAY, who("lab_teacher")]
+		reward = "\n\n+1 kiến thức · +%d$ · %s quý bạn hơn" % [LAB_PAY, who("lab_teacher")]
 	_save_gear()
-	jump.skill = int(gear.skill)
 	add_minutes(5.0)
 	_done_activity("Sửa mạch điện", true)
 	card.open("Mạch đã chạy", "Hai bóng đèn sáng lên, nguồn không còn nóng." + reward, ["Đóng"])
@@ -1532,9 +1530,8 @@ func _end_jumping() -> void:
 	var reward := ""
 	if State.mark(gear, "longjump_completed"):
 		if best >= JUMP_GOOD:
-			State.train(gear)
-			jump.skill = int(gear.skill)
-			reward = "Thành tích tốt · +1 khéo léo (%d)" % int(gear.skill)
+			State.relate(gear, "contractor")
+			reward = "Thành tích tốt · %s khen" % who("contractor")
 		elif best >= JUMP_FAIR:
 			State.relate(gear, "contractor")
 			reward = "Thành tích khá · %s khen" % who("contractor")
@@ -1654,8 +1651,9 @@ func go_home(card_text := "%s · Ra về\nTối nay nhóm họp ở thị trấn
 func _leave() -> void:
 	minute = maxf(minute, AFTERNOON_ENDS)
 	var tree := world.get_tree()
-	if tree.has_meta("school_day"):
-		tree.remove_meta("school_day")
-	tree.set_meta("school_evening", true)
-	tree.set_meta("school_evening_minute", minute)
-	preload("res://scripts/day/loading_screen.gd").go(tree, "res://scenes/town.tscn", "Tan học · ra về")
+	# The school day is the start of the dream: after school comes Night 0's hide-and-seek
+	# (opening_cinematic.gd), not the evening in the town (school_evening.gd, out of the flow).
+	for meta in ["school_day", "school_evening_bus"]:
+		if tree.has_meta(meta):
+			tree.remove_meta(meta)
+	preload("res://scripts/day/loading_screen.gd").go(tree, "res://scenes/school_runtime.tscn", "Tan học")

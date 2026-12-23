@@ -39,6 +39,9 @@ func reset_run() -> void:
 	used_this_run = false
 
 func toggle() -> void:
+	# Not among other players: the server would not know of it.
+	if world.online_role == "client":
+		return
 	if enabled:
 		enabled = false
 		world.notify("TEST tắt · R bắt đầu lượt sạch")

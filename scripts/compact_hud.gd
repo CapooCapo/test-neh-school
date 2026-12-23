@@ -28,7 +28,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	refresh -= delta
 	if refresh <= 0:
-		refresh = 0.10
+		# The noise moves fast: a held breath is drawn more often.
+		refresh = 0.10 if world == null or _breath_left() < 0.0 else 0.03
 		queue_redraw()
 
 func text_at(value: String, at: Vector2, color := Color(0.77, 0.84, 0.81), font_size := 16) -> void:
@@ -46,6 +47,29 @@ func pill(rect: Rect2, amount: float, color: Color) -> void:
 func meter(at: Vector2, amount: float, color: Color, width := 100.0) -> void:
 	draw_rect(Rect2(at, Vector2(width, 3)), Color(0.08, 0.12, 0.14, 0.8))
 	draw_rect(Rect2(at, Vector2(width * clampf(amount / 100, 0, 1), 3)), color)
+
+# The one bar of every hiding place: what fills it (0-100), its colour, its words, and whether the
+# mic decides. Empty when there is nothing to hold.
+func breath_meter() -> Array:
+	var left := _breath_left()
+	if left < 0.0:
+		return []
+	var mic: Node = GameShell.mic
+	if mic.active():
+		# Fills with the room's loudness; full and red is what the guard would hear.
+		return [minf(mic.loudness(), 1.0) * 100, mic.noise_color(), "IM LẶNG", true]
+	return [left, Color(0.46, 0.69, 0.78), "GIỮ SPACE ĐỂ IM LẶNG", false]
+
+# The breath left (0-100) in the scene that is counting it; -1 when none is.
+func _breath_left() -> float:
+	var story: Node = world.progression
+	if story != null and story.guard_part != null and story.guard_part.blocks_jump():
+		return story.guard_part.breath
+	if not world.player.is_hidden():
+		return -1.0
+	if world.cement_night != null and world.cement_night.shed.busy():
+		return world.cement_night.shed.breath * 100.0
+	return world.player.breath
 
 func _draw() -> void:
 	if world == null or world.survival.opening.playing:
@@ -82,21 +106,17 @@ func _draw() -> void:
 		draw_rect(Rect2(at + Vector2(26, 4), Vector2(3, 4)), ink)
 		draw_rect(Rect2(at + Vector2(3, 3), Vector2(20 * charge / 100, 6)), ink)
 		text_at(str(int(charge)), at + Vector2(38, 12))
-	var by_mic: bool = p.is_hidden() and GameShell.mic.active()
-	if by_mic:
-		# Fills with the room's loudness; full and red is what the guard would hear.
-		meter(Vector2(width / 2 - 45, height - 91), minf(GameShell.mic.loudness(), 1.0) * 100, GameShell.mic.noise_color(), 90)
-		draw_mic(Vector2(width / 2 - 56, height - 92), Color(ink, 0.7))
-	elif p.is_hidden():
-		meter(Vector2(width / 2 - 45, height - 91), p.breath, Color(0.46, 0.69, 0.78), 90)
+	# Clear of the "E · Ra ngoài" prompt.
+	var breath := breath_meter()
+	if not breath.is_empty():
+		meter(Vector2(width / 2 - 45, height - 190), breath[0], breath[1], 90)
+		draw_string(get_theme_default_font(), Vector2(width / 2 - 150, height - 200), breath[2], HORIZONTAL_ALIGNMENT_CENTER, 300, 12, Color(ink, 0.6))
+		if breath[3]:
+			draw_mic(Vector2(width / 2 - 56, height - 191), Color(ink, 0.7))
 	if p.fear > 35:
 		meter(Vector2(60, height - 20), p.fear, Color(0.63, 0.28, 0.25), 105)
 	if world.survival.hunt_remaining > 0:
 		draw_circle(Vector2(width - 148, 33), 3 + sin(world.elapsed * 6), Color(0.8, 0.25, 0.2))
-	if by_mic:
-		text_at("IM LẶNG", Vector2(width / 2 - 24, height - 101), Color(ink, 0.6), 12)
-	elif p.is_hidden():
-		text_at("SPACE", Vector2(width / 2 - 24, height - 101), Color(ink, 0.6), 12)
 	if not world.survival.finished:
 		text_at("J", Vector2(30, 40), Color(ink, 0.65), 13)
 		if world.test_cheats.used_this_run:

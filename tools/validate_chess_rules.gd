@@ -1,7 +1,6 @@
 extends SceneTree
-# Perft against published counts, plus the bots: godot --headless --path . --script tools/validate_chess_rules.gd
+# Perft against published counts and the end-of-game rules (the board is decoration now): godot --headless --path . --script tools/validate_chess_rules.gd
 const Rules := preload("res://scripts/chess/chess_rules.gd")
-const Bot := preload("res://scripts/chess/chess_bot.gd")
 var failures := 0
 
 func check(ok: bool, label: String) -> void:
@@ -15,19 +14,6 @@ func perft(fen: String, depth: int, want: int) -> void:
 
 func square(text: String) -> int:
 	return text.unicode_at(0) - 97 + (int(text[1]) - 1) * 8
-
-func match_up(white: String, black: String, games: int) -> int:
-	var bot := Bot.new()
-	var wins := 0
-	for g in range(games):
-		var game: RefCounted = Rules.new()
-		for ply in range(160):
-			if not game.outcome().is_empty():
-				break
-			game.play(bot.choose(game, white if game.turn > 0 else black))
-		if game.outcome() == "mate" and game.turn < 0:
-			wins += 1
-	return wins
 
 func _initialize() -> void:
 	perft(Rules.START, 3, 8902)
@@ -45,15 +31,5 @@ func _initialize() -> void:
 			repeat.play(Rules.make_move(square(pair[0]), square(pair[1])))
 	check(repeat.outcome() == "draw", "threefold repetition is a draw")
 	check(Rules.new("8/8/8/8/8/8/8/K1k5 w - - 0").outcome() == "draw", "bare kings draw")
-	var hanging: RefCounted = Rules.new("rnb1kbnr/pppp1ppp/8/4p3/4P1q1/5P2/PPPP2PP/RNBQKBNR w KQkq - 0")
-	var taken := Bot.new().choose(hanging, "whisper")
-	check(Rules.to_of(taken) == square("g4"), "the search takes a hanging queen")
-	var started := Time.get_ticks_msec()
-	var strong := Bot.new().choose(Rules.new(), "hard")
-	print("hard opening move in ", Time.get_ticks_msec() - started, " ms ", strong)
-	check(Time.get_ticks_msec() - started < 4000, "the hard bot answers within its budget")
-	var games := 4
-	print("mid beats kid ", match_up("mid", "kid", games), "/", games)
-	print("hard beats mid ", match_up("hard", "mid", 2), "/2")
 	print("failures ", failures)
 	quit(failures)

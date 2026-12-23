@@ -1,6 +1,6 @@
 extends SceneTree
 # Night 2's cameras, photographed: a hall camera's red cone, the camera room with its guard at the
-# screens, his snack table, the server rack, the main switch, the alarm clock, the principal's office
+# screens, his snack table, the server rack, the main switch, the principal's office
 # camera, and the HUD once the first camera has been seen.
 # godot --path . --fixed-fps 60 --resolution 1280x720 --script tools/capture_cameras.gd
 const CameraSystem := preload("res://scripts/cement/camera_system.gd")
@@ -89,10 +89,6 @@ func run() -> void:
 	if all or only.has("breaker"):
 		look(player, Vector3(-42.6, 0.05, -56.4), CameraSystem.BREAKER)
 		await shot("docs/cement-cam-breaker.png")
-	if all or only.has("clock"):
-		var clock: Node3D = cams.clock_item
-		look(player, clock.global_position + Vector3(1.6, -0.8, 0.9), clock.global_position)
-		await shot("docs/cement-cam-clock.png")
 	if all or only.has("floor"):
 		look(player, Vector3(-11.0, 0.05, 7.4), Vector3(-19.0, 0.0, 7.5))
 		await shot("docs/cement-cam-floor.png")

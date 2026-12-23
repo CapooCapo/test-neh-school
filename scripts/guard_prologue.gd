@@ -45,7 +45,6 @@ const BREATH_NOISE := 3.5
 const GASP_NOISE := 9.0
 # A full voice into the mic, heard from across the restroom.
 const MIC_LOUD_NOISE := 12.0
-const BREATH_BAR_COLOR := Color(0.55, 0.78, 0.95)
 const PHOTO_RANGE := 15.0
 const PHOTO_ANGLE := 24.0
 # Tailing: further than this for longer than that and he is gone.
@@ -106,9 +105,8 @@ var breath_close := false
 var breath_clock := 0.0
 var beat_clock := 0.0
 var test_hold := false
-var breath_panel: Control
-var breath_bar: ProgressBar
-var breath_label: Label
+# He is near enough for the breath to matter (the bar is in compact_hud.gd).
+var breath_beat := false
 var gasp: AudioStreamPlayer
 var lost_clock := 0.0
 var follow_grace := 0.0
@@ -224,24 +222,6 @@ func _build_hud() -> void:
 	hint.add_theme_constant_override("outline_size", 5)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hint)
-	breath_panel = VBoxContainer.new()
-	breath_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	breath_panel.offset_left = -200
-	breath_panel.offset_right = 200
-	breath_panel.offset_top = -250
-	breath_panel.offset_bottom = -196
-	breath_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(breath_panel)
-	breath_label = Label.new()
-	breath_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	breath_label.add_theme_font_size_override("font_size", 17)
-	breath_label.add_theme_color_override("font_color", Color(0.95, 0.9, 0.78))
-	breath_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	breath_label.add_theme_constant_override("outline_size", 5)
-	breath_panel.add_child(breath_label)
-	breath_bar = _bar(BREATH_BAR_COLOR)
-	breath_bar.custom_minimum_size = Vector2(400, 9)
-	breath_panel.add_child(breath_bar)
 	warn = Label.new()
 	warn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	warn.offset_left = -360
@@ -654,7 +634,7 @@ func _reset_breath() -> void:
 	breath_close = false
 	breath_clock = 0.0
 	beat_clock = 0.0
-	if breath_panel != null: breath_panel.hide()
+	breath_beat = false
 	if story != null and story.fear != null: story.fear.darkness = 0.0
 
 func breath_held() -> bool:
@@ -691,8 +671,8 @@ func _tick_breath(delta: float) -> void:
 		# A moment to react before the first breath can be heard.
 		breath_clock = 0.9
 	breath_close = scene[1]
-	breath_panel.visible = scene[0]
-	if not breath_panel.visible:
+	breath_beat = scene[0]
+	if not breath_beat:
 		breath = minf(100.0, breath + BREATH_RECOVER * delta)
 		story.fear.darkness = move_toward(story.fear.darkness, 0.0, delta)
 		return
@@ -716,15 +696,6 @@ func _tick_breath(delta: float) -> void:
 				breath_clock = 0.75
 				# A real voice carries further than a breath.
 				world.emit_noise(p.global_position, lerpf(BREATH_NOISE, MIC_LOUD_NOISE, GameShell.mic.excess()) if by_mic else BREATH_NOISE, "breath")
-	# With the mic the bar fills with the noise, green to red; full is a sound he would hear.
-	breath_bar.value = minf(GameShell.mic.loudness(), 1.0) if by_mic else breath / 100.0
-	(breath_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = GameShell.mic.noise_color() if by_mic else BREATH_BAR_COLOR
-	if breath_close and by_mic:
-		breath_label.text = ("IM LẶNG · ĐỪNG PHÁT RA TIẾNG" if held else "BÁC ẤY NGAY NGOÀI CỬA · GIỮ IM LẶNG")
-	elif breath_close:
-		breath_label.text = ("ĐANG NÍN THỞ · ĐỪNG BUÔNG" if held else "BÁC ẤY NGAY NGOÀI CỬA · GIỮ SPACE ĐỂ NÍN THỞ")
-	else:
-		breath_label.text = "Thở khẽ thôi... bác ấy đang tới gần"
 	story.fear.darkness = move_toward(story.fear.darkness, (1.0 - breath / 100.0) * 0.55 if held else 0.0, delta * 2.0)
 	var closeness := clampf(1.0 - distance / 9.0, 0.0, 1.0)
 	beat_clock -= delta
@@ -733,7 +704,7 @@ func _tick_breath(delta: float) -> void:
 		story.fear.beat(lerpf(-18.0, -3.0, closeness))
 
 func blocks_jump() -> bool:
-	return breath_panel != null and breath_panel.visible
+	return breath_beat
 
 # Tailing: too far behind for too long and he is gone round a corner for good.
 func _tick_follow(delta: float) -> void:
@@ -878,7 +849,7 @@ func _process(delta: float) -> void:
 	if hint_clock <= 0.0: hint.hide()
 	if not world.simulation_active(): return
 	if fail_clock < 0.0 and part in [Part.HIDE, Part.SEARCH]: _tick_breath(delta)
-	elif breath_panel.visible: _reset_breath()
+	elif breath_beat: _reset_breath()
 	if fail_clock < 0.0:
 		match part:
 			Part.STEALTH: _tick_follow(delta)

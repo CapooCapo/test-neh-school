@@ -20,12 +20,13 @@ Bản phát hành phải đóng gói bằng `tools/package_build.sh linux|window
 
 | Chương | Scene | Nội dung |
 | --- | --- | --- |
-| Tiền truyện | `scenes/home.tscn` | 19:40, Peter dọn vào số 14 Hẻm 31, lên lầu đi ngủ |
-| Đêm 0 · Giấc mơ | `scenes/school_runtime.tscn` | Lẻn vào trường, tìm ba bằng chứng, bám theo và trốn bác bảo vệ, thoát qua đường hầm kỹ thuật |
-| Tỉnh giấc · 05:52 | `scenes/home.tscn` | Tỉnh dậy, điện thoại, cài Gaaglu (nếu người chơi đồng ý), ra phố |
-| Ngày 1 · Khu phố | `scenes/town.tscn` | Buổi sáng tự do: cờ vua, caro, tiệm không tên, mua đồ cho đêm |
-| Đêm 1 | `scenes/school_runtime.tscn` | Cả nhóm bốn người trốn bác bảo vệ tới 06:00, bị bắt thì chờ đồng đội cứu |
-| Ngày 2 · Ở trường | `scenes/town.tscn` → `scenes/school_runtime.tscn` | 06:30 từ nhà đi học, 4 tiết trắc nghiệm, giải lao, nghỉ trưa (1 hoạt động chính + 1 ngắn), CLB buổi chiều, xe buýt về thị trấn, làm thêm (có việc phụ), 20:30 họp nhóm rồi vào Đêm 2 |
+| Trở về | `scenes/town.tscn` → `scenes/home.tscn` | Peter dọn vào số 14 Hẻm 31, 19:40 lên lầu đi ngủ |
+| Giấc mơ | `scenes/school_runtime.tscn` → `scenes/dream_shore.tscn` | Một ngày đi học (tiết học, giải lao, nghỉ trưa, CLB), rồi 22:30 lẻn vào trường: ba bằng chứng, bám theo và trốn bác bảo vệ, đường hầm, bể nước, mặt nước |
+| Tỉnh giấc | `scenes/home.tscn` → `scenes/town.tscn` | 05:52 tỉnh dậy, điện thoại, cài Gaaglu (nếu người chơi đồng ý); ra phố tự do: caro, tiệm không tên, làm thêm, mua đồ cho đêm |
+| Hành động (**Đêm chính**) | `scenes/school_runtime.tscn` | Đêm duy nhất ở trường thật, chơi một mình: tấm ảnh cũ → ô cửa bị trát xi măng → lấy rìu, phá tường → mở két → màn kết |
+| Sự thật | `scenes/dream_meadow.tscn` | Đang khóa, để dành cho đoạn kết |
+
+**Chơi mạng** là chế độ riêng: nhóm tối đa bốn người trốn bác bảo vệ tới 06:00, bị bắt thì chờ đồng đội cứu ([ONLINE](docs/ONLINE.md)).
 
 Chi tiết từng đêm ở [docs/PROGRESSION.md](docs/PROGRESSION.md), khu phố ở [docs/TOWN.md](docs/TOWN.md), điện thoại ở [docs/PHONE.md](docs/PHONE.md).
 
@@ -68,14 +69,14 @@ Khu A là khối chữ U ba tầng quanh sân trong có đài phun, khu B ở ph
 | --- | --- |
 | Thế giới đêm, HUD, chất lượng | `scripts/world.gd` |
 | Đồng hồ đêm, thắng/thua | `scripts/survival_director.gd` |
-| Mạch Đêm 0 và bằng chứng | `scripts/school_progression.gd`, `restroom_scene.gd`, `guard_prologue.gd`, `school_escape.gd`, `tunnel_escape.gd` |
+| Mạch Giấc mơ và bằng chứng | `scripts/school_progression.gd`, `restroom_scene.gd`, `guard_prologue.gd`, `school_escape.gd`, `tunnel_escape.gd` |
 | Sổ điều tra (J) | `scripts/case_journal.gd`, `data/evidence.json` |
-| Bác bảo vệ Đêm 1 (AI hai tầng) | `scripts/hunt_director.gd` (A, biết hết, chỉ gợi ý vùng), `scripts/guard_hunter.gd` (B, chỉ biết điều thấy, nghe) |
-| Nhóm bốn người, nhà giam, cứu nhau | `scripts/hunt_team.gd`, `teammate_bot.gd`, `kiting_course.gd` |
+| Bác bảo vệ ở Chơi mạng (AI hai tầng) | `scripts/hunt_director.gd` (A, biết hết, chỉ gợi ý vùng), `scripts/guard_hunter.gd` (B, chỉ biết điều thấy, nghe) |
+| Nhóm bốn người, nhà giam, cứu nhau | `scripts/hunt_team.gd`, `teammate_bot.gd` |
 | Người chơi, túi đồ | `scripts/player.gd`, `held_item.gd`, `compact_hud.gd` |
 | Nhà và điện thoại | `scripts/home/`, `scripts/home/phone/` |
 | Khu phố | `scripts/town/`, `scripts/chess/`, `scripts/caro/` |
-| Ngày 2 ở trường | `scripts/day/` (`school_day.gd` điều phối, `school_life.gd` học sinh khắp trường), `data/school_day.json`, `data/class_questions.json` |
+| Ngày đi học (trong Giấc mơ) | `scripts/day/` (`school_day.gd` điều phối, `school_life.gd` học sinh khắp trường), `data/school_day.json`, `data/class_questions.json` |
 | Liên kết với web | `scripts/arg_bridge.gd` |
 | Chơi mạng & Cửa hàng trực tuyến | `scripts/online/*`, `scripts/net/*` ([ONLINE](docs/ONLINE.md)) |
 
@@ -95,17 +96,17 @@ godot --headless --path . --fixed-fps 60 --script tools/validate_school_evening.
 godot --headless --path . --fixed-fps 60 --script tools/validate_job_events.gd
 godot --path . --script tools/validate_phone.gd --resolution 1600x900
 godot --headless --path . --script tools/validate_cloud.gd       # cần mạng: cloud AWS thật (docs/ONLINE.md)
-godot --headless --path . --script tools/validate_online_play.gd # sảnh + Đêm 1 chơi chung, 2 client headless + máy chủ (docs/ONLINE.md)
+godot --headless --path . --script tools/validate_online_play.gd # sảnh + trận chơi mạng, 2 client headless + máy chủ (docs/ONLINE.md)
 node hub/test/webs.js
 node hub/test/game_link.js
 ```
 
-Danh sách đầy đủ trong `tools/validate_*.gd`. `validate_runtime.gd` và `validate_chess_play.gd` đang đỏ (xem [bàn giao](docs/SESSION_HANDOFF.md)). Ảnh chụp bằng các `tools/capture_*.gd`, cần display.
+Danh sách đầy đủ trong `tools/validate_*.gd`. `validate_runtime.gd` đang đỏ (xem [bàn giao](docs/SESSION_HANDOFF.md)). Ảnh chụp bằng các `tools/capture_*.gd`, cần display.
 
 ## Tài liệu
 
 - [Bàn giao phiên làm việc](docs/SESSION_HANDOFF.md): đọc trước khi làm tiếp
-- [Tiến trình Đêm 0 và Đêm 1](docs/PROGRESSION.md)
+- [Tiến trình Giấc mơ và Đêm chính](docs/PROGRESSION.md)
 - [Điện thoại trong game](docs/PHONE.md)
 - [Mở đầu và đồng hồ](docs/OPENING.md) · [Máy ảnh và túi đồ](docs/CAMERA.md)
 - [Khu phố ban ngày](docs/TOWN.md) · [Thế giới ARG](docs/ARG_WORLD.md) · [Chơi mạng & Cửa hàng trực tuyến](docs/ONLINE.md)

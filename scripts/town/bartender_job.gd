@@ -674,6 +674,6 @@ func wants_goal() -> bool:
 func objective() -> Dictionary:
 	if _gear().bar_hired:
 		var called := "Tới quầy %s trước %s · Anh %s gọi đi làm" % [SHORT, _clock(_gear().bar_call_until), NAME]
-		return {"text": "%s\n%s" % [called, world.guide.text], "position": counter.to_global(Vector3(0.2, -0.875, 0.85))}
+		return {"text": called, "position": counter.to_global(Vector3(0.2, -0.875, 0.85))}
 	var text := "Tới %s lúc %s · Phỏng vấn" % [SHORT, _clock(_gear().bar_appt)]
-	return {"text": "%s\n%s" % [text, world.guide.text], "position": _spot}
+	return {"text": text, "position": _spot}

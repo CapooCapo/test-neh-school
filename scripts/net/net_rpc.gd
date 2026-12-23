@@ -200,7 +200,7 @@ func c_start() -> void:
 		_err(peer_id, "Máy chủ đang có trận khác, thử lại sau ít phút.")
 		return
 	room.status = "PLAYING"
-	_broadcast_room(code, "Chủ phòng đã bắt đầu — cả phòng vào Đêm 1!")
+	_broadcast_room(code, "Chủ phòng đã bắt đầu — cả phòng vào trường!")
 	_start_match(code)
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -460,6 +460,9 @@ func match_finished(_code: String) -> void:
 	pass
 
 func match_ended() -> void:
+	# Back in the lobby, the next match means loading the school again.
+	for peer_id in peers:
+		get_parent().be_patient(int(peer_id), true)
 	if match_node != null and is_instance_valid(match_node):
 		match_node = null
 	for code in rooms.keys():

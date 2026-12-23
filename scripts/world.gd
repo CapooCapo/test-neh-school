@@ -33,10 +33,12 @@ var online_role := ""
 var online_players: Array = []
 var online_ctx: Dictionary = {}
 var online_play: Node = null
-# Night 1's kiting loops (kiting_course.gd); null on other nights.
+# The old kiting loops (kiting_course.gd). No night builds them any more: always null.
 var kiting: Node3D
 # A longer breath on Night 1: running is how a chase is stretched out, not how it is won.
-const HUNT_STAMINA := 260.0
+# About 22 s of sprinting (player.SPRINT_DRAIN), against 7 s on other nights: with the yards bare,
+# breath is what carries a student to the next door or locker.
+const HUNT_STAMINA := 420.0
 var camera_flash: Node
 var light_budget := 12
 var local_lights: Array[OmniLight3D] = []
@@ -242,7 +244,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if survival.opening.playing or journal != null and journal.panel_visible() or progression != null and progression.panel_visible():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_N:
+		if event.keycode == KEY_N and online_role != "client":
 			survival.start_run()
 		if event.keycode == KEY_F6:
 			set_quality((quality_level + 1) % 3)
@@ -378,10 +380,9 @@ func _begin_gate() -> void:
 	progression.escape.take_desk_torch()
 	progression.begin_escape()
 
-# Night 1, reached through the school gate after the free morning: the prologue is over, so the
-# campus is open and the guard hunts the group from the first minute.
+# Night 1, reached through the school gate after the free day (cement_night.gd).
 func _begin_cement_night() -> void:
-	Progress.mark("cement")
+	Progress.mark("night1")
 	survival.start_run(false)
 	cement_night = preload("res://scripts/cement/cement_night.gd").new()
 	add_child(cement_night)
@@ -396,9 +397,9 @@ func _begin_school_day() -> void:
 
 func _night_one_scene_setup() -> void:
 	guard_night = true
-	# Night 1's yards carry vault walls and crawl gaps; the guard's map knows them.
+	# The yards are the ordinary ones, with nothing to run rings round. The guard's map is the finer
+	# one baked for this night (tools/bake_hunt_navigation.gd).
 	var course := preload("res://scripts/kiting_course.gd")
-	kiting = course.build(self)
 	if ResourceLoader.exists(course.NAVIGATION):
 		NavigationServer3D.map_set_cell_size(get_world_3d().navigation_map, course.NAV_CELL)
 		NavigationServer3D.map_set_cell_height(get_world_3d().navigation_map, course.NAV_CELL_HEIGHT)
@@ -406,6 +407,8 @@ func _night_one_scene_setup() -> void:
 	survival.start_run(false)
 	progression.begin_night_one()
 
+# The earlier Night 1: four students hunted until 06:00. No longer reached in the game, only by
+# the tools that set the night_one meta; its hunter is to be reused in the merged night.
 func _begin_night_one() -> void:
 	Progress.mark("night1")
 	_night_one_scene_setup()
@@ -419,7 +422,7 @@ func _begin_night_one() -> void:
 	add_child(team)
 	team.setup(self)
 	hunt.hunting_night = true
-	notify("Đêm 1 · Cả nhóm trụ tới 06:00 · Bị bắt thì chờ đồng đội cứu")
+	notify("Cả nhóm trụ tới 06:00 · Bị bắt thì chờ đồng đội cứu")
 
 # The navigation map is synced on a physics tick after the mesh is assigned; spawning a puppet
 # or the guard before that returns the origin for every nav query and puts the guard on top of a
@@ -474,7 +477,7 @@ func _begin_night_one_online_client() -> void:
 	online_play.world = self
 	online_play.ctx = online_ctx
 	add_child(online_play)
-	notify("Đêm 1 · Chơi mạng · %d người · Trụ tới 06:00" % team.members.size())
+	notify("Chơi mạng · %d người · Trụ tới 06:00" % team.members.size())
 
 func simulation_active() -> bool:
 	return (progression == null or not progression.narrative_paused()) and player.enabled and player.health > 0 and (not map_panel.visible or survival != null and survival.active) and not paused_by_user and (survival == null or not survival.opening.playing and not survival.finished)

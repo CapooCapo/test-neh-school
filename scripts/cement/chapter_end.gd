@@ -57,7 +57,7 @@ func is_open() -> bool:
 	return visible
 
 func open(texture: Texture2D, what: String) -> void:
-	var chapter: Dictionary = Progress.CHAPTERS[Progress.index_of("cement")]
+	var chapter: Dictionary = Progress.CHAPTERS[Progress.index_of("night1")]
 	heading.text = "H Ế T   C H Ư Ơ N G"
 	title.text = chapter.title
 	line.text = what

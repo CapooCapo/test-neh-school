@@ -1,7 +1,7 @@
 extends "res://scripts/cement/cement_hud.gd"
 # The school day's HUD, in the same look as the nights' (compact_hud.gd, cement_hud.gd) and the
 # town's: the goal top left (from cement_hud.gd), the clock top right with the period under it and
-# the day's timetable in a dark box (T folds it away), the wallet, khéo léo, clues and stamina
+# the day's timetable in a dark box (T folds it away), the wallet, clues and stamina
 # bottom left, and the key panel (key_hints.gd) with the day's keys. compact_hud.gd draws nothing
 # by day.
 const KEYS := [["WASD", "Di chuyển"], ["Shift", "Chạy"], ["Space", "Nhảy"], ["E", "Tương tác"], ["T", "Thời khóa biểu"], ["Esc", "Tạm dừng"], ["K", "Hiện/Ẩn khung phím"]]
@@ -130,10 +130,10 @@ func _draw_timetable(at: Vector2) -> void:
 		_text(row[1], Vector2(at.x + 56, y), colour, 13)
 		_text(row[2], Vector2(at.x + 130, y), Color(colour, 0.7), 12, HORIZONTAL_ALIGNMENT_LEFT, 104)
 
-# Bottom left, as on the nights: stamina's bolt and pill, and the wallet, khéo léo and clues above.
+# Bottom left, as on the nights: stamina's bolt and pill, and the wallet, kiến thức and clues above.
 func _draw_status(corner: Vector2) -> void:
 	var gear: Dictionary = day.gear
-	var parts := ["Ví %d$" % int(gear.get("money", 0)), "Kiến thức %d" % int(gear.get("knowledge", 0)), "Khéo léo %d" % int(gear.get("skill", 0))]
+	var parts := ["Ví %d$" % int(gear.get("money", 0)), "Kiến thức %d" % int(gear.get("knowledge", 0))]
 	if day.searching:
 		parts.append("Manh mối %d/%d" % [day.found.size(), day.clue_count()])
 	_text(" · ".join(parts), corner + Vector2(30, -56), INK, 15)
