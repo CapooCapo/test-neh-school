@@ -1,4 +1,5 @@
 extends Node3D
+const Costume := preload("res://scripts/skin_costume.gd")
 
 # MIT Rocketbox people, normalised once, behind stable animation names and bone frames.
 var variant := "avatar"
@@ -13,6 +14,8 @@ var hand_target := Vector3(INF, INF, INF)
 var look := "a"
 var head_source: Node3D
 var body_mesh: MeshInstance3D
+# A costume over the look ("santa"), from the part after ":" in `look`.
+var dress := ""
 static var clip_libraries := {}
 # Avatars keep their own textures. Clips target a sibling rig.
 const GUARD := "guard"
@@ -34,6 +37,9 @@ func bone(label: String) -> String:
 func _ready() -> void:
 	process_priority = 3
 	if variant == GUARD: look = "Security_Male_01"
+	# "Male_Adult_14:santa": the same person dressed as Santa (the skin-ong-gia-noel skin).
+	dress = Costume.dress_of(look)
+	look = Costume.model_of(look)
 	visual = load("res://assets/rocketbox/townsfolk/" + look + ".fbx").instantiate()
 	add_child(visual)
 	skeleton = visual.find_children("*", "Skeleton3D", true, false)[0]
@@ -55,13 +61,20 @@ func _ready() -> void:
 		clip_libraries[key] = _library(kind, rig)
 	animation.add_animation_library("", clip_libraries[key])
 	animation.play("idle")
+	Costume.add_gear(dress, skeleton, self)
 
 func _dress() -> void:
 	for surface in range(2):
 		var part: String = ["body", "head"][surface]
+		var texture: Texture2D = load("res://assets/rocketbox/townsfolk/textures/%s_%s.jpg" % [look, part])
+		var costume: Material = Costume.head_material(dress, texture) if part == "head" else null
+		if costume != null:
+			body_mesh.set_surface_override_material(surface, costume)
+			continue
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.82
-		mat.albedo_texture = load("res://assets/rocketbox/townsfolk/textures/%s_%s.jpg" % [look, part])
+		var dyed: Texture2D = Costume.body_texture(dress) if part == "body" else null
+		mat.albedo_texture = dyed if dyed != null else texture
 		body_mesh.set_surface_override_material(surface, mat)
 	# The third surface is eyelashes and hair cards; their texture is not shipped.
 	if body_mesh.mesh.get_surface_count() > 2:

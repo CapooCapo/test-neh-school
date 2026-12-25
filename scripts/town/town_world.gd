@@ -1,5 +1,6 @@
 extends Node3D
 # Day time: the neighbourhood around Peter's home, ridden between nights at the school.
+const Skins := preload("res://scripts/online/skins.gd")
 const Plan := preload("res://scripts/town/town_plan.gd")
 const Builder := preload("res://scripts/town/town_builder.gd")
 const RoadGraph := preload("res://scripts/town/road_graph.gd")
@@ -179,15 +180,26 @@ func _spawn_player() -> void:
 	holder.global_position = Vector3(spot.x, 0, spot.y)
 	holder.rotation.y = player.heading
 	player.bike = holder
+	_seat_rider()
+
+# Peter on the scooter, seen from behind while riding: dressed in the skin last worn (skins.gd,
+# from the wardrobe, NEH Store or the online shop); without one, his everyday look.
+const RIDER_LOOK := "Male_Adult_06"
+var rider_skin := ""
+func _seat_rider() -> void:
+	var was: Node3D = player.rider
+	rider_skin = Skins.worn()
 	var rider: Node3D = preload("res://scripts/town/town_person.gd").new()
-	rider.look = "Male_Adult_06"
+	rider.look = RIDER_LOOK if rider_skin == Skins.DEFAULT_SKIN else Skins.look(rider_skin)
 	rider.motion = "sit"
 	rider.position = Vector3(0, 0.46, 0.2)
 	rider.rotation.y = PI
-	rider.visible = false
-	holder.add_child(rider)
+	rider.visible = was.visible if was != null else false
+	player.bike.add_child(rider)
 	rider.hold_handlebars()
 	player.rider = rider
+	if was != null:
+		was.queue_free()
 
 # An entry with `priority` is chosen over every other one in reach, however close those are; one marked
 # `urgent` (a parcel's recipient) wins even over those, so it never loses to the shop's owner beside it.
@@ -337,6 +349,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if story == null or player == null:
 		return
+	# A skin put on meanwhile (NEH Store in Cú Đêm): the rider changes clothes.
+	if player.rider != null and Skins.worn() != rider_skin:
+		_seat_rider()
 	phone.dock(wants_dock())
 	if ending:
 		return

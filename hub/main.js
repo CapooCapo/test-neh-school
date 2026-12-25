@@ -418,7 +418,10 @@ function launchGame() {
 
 const background = process.argv.includes('--background');
 let browserOpen = false;
-if (!app.requestSingleInstanceLock()) app.quit();
+// A second copy (the desktop shortcut, or the game starting a hub while one runs) only hands over
+// to the first: it must not start a stack or write the session file the game reads.
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.quit();
 // The desktop shortcut starts a second copy; it only asks the first one for a window.
 app.on('second-instance', () => showBrowser());
 app.on('window-all-closed', () => {});
@@ -453,6 +456,7 @@ function installGaaglu() {
 }
 
 app.whenReady().then(async () => {
+  if (!primary) return;
   Menu.setApplicationMenu(null);
   app.userAgentFallback = app.userAgentFallback.replace(/ (neh-hub|Electron)\/\S+/g, '');
   stack = await web.start({ onProfile: (id) => setProfile(id), searchWeb, onInstall: installGaaglu, onGameGone: quitWithGame });
@@ -465,6 +469,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  if (!primary) return;
   fs.rmSync(SESSION_FILE, { force: true });
   stack?.close();
   game?.kill();

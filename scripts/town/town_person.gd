@@ -1,6 +1,7 @@
 extends Node3D
 # MIT Rocketbox adult. Clips are rotation only, so walkers stay where the script puts them.
 const Humanoid := preload("res://scripts/humanoid_model.gd")
+const Costume := preload("res://scripts/skin_costume.gd")
 const CLIPS := {"f": {"idle": "f_idle_neutral_01", "walk": "f_walk_slow_01", "talk": "f_gestic_talk_neutral_01", "sit": "f_sit_chair_idle_neutral_01"}, "m": {"idle": "m_idle_neutral_01", "walk": "m_walk_slow_01", "talk": "m_gestic_talk_neutral_01", "sit": "m_sit_chair_idle_neutral_01"}}
 const SEAT_DROP := 0.5
 const BAR_WIDTH := 0.3
@@ -35,6 +36,12 @@ func _ready() -> void:
 	var body: MeshInstance3D = visual.find_children("*", "MeshInstance3D", true, false)[0]
 	for surface in range(2):
 		var texture: Texture2D = load("res://assets/rocketbox/townsfolk/textures/%s_%s.jpg" % [model, ["body", "head"][surface]])
+		var costume: Material = Costume.head_material(Costume.dress_of(look), texture) if surface == 1 else null
+		if costume != null:
+			body.set_surface_override_material(surface, costume)
+			continue
+		if surface == 0 and Costume.body_texture(Costume.dress_of(look)) != null:
+			texture = Costume.body_texture(Costume.dress_of(look))
 		if surface == 1 and parts.has("grey"):
 			if grey_shader == null:
 				grey_shader = Shader.new()
@@ -74,6 +81,7 @@ func _ready() -> void:
 		libraries[key] = library
 	animation.add_animation_library("", libraries[key])
 	play(motion)
+	Costume.add_gear(Costume.dress_of(look), skeleton, self)
 
 func play(title: String) -> void:
 	motion = title

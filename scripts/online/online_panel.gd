@@ -6,6 +6,7 @@ signal closed
 
 const Brush := preload("res://scripts/brush_ui.gd")
 const Skins := preload("res://scripts/online/skins.gd")
+const Deliveries := preload("res://scripts/online/store_deliveries.gd")
 const NetClientScript := preload("res://scripts/net/net_client.gd")
 const PAPER := Color(0.92, 0.89, 0.82)
 const FADED := Color(0.62, 0.59, 0.54)
@@ -345,6 +346,10 @@ func _shop_row(it: Dictionary, is_skin: bool) -> void:
 		elif equipped:
 			var wearing := _small_button(row, "ĐANG MẶC", func() -> void: pass, 110)
 			wearing.disabled = true
+		elif Deliveries.waiting_for(item_id):
+			# Bought on the web store: worn once the courier's box is taken (store_delivery.gd).
+			var coming := _small_button(row, "ĐANG GIAO", func() -> void: pass, 110)
+			coming.disabled = true
 		else:
 			_small_button(row, "MẶC", _on_equip_pressed.bind(item_id), 110)
 		return
@@ -381,6 +386,7 @@ func _on_equip_pressed(item_id: String) -> void:
 	var res: Dictionary = await cloud.equip_skin(item_id)
 	_busy = false
 	if bool(res.get("ok", false)):
+		Skins.remember(item_id)
 		_set_status("Đã mặc: %s" % Skins.skin_name(item_id), GOOD)
 		_refresh_preview()
 		_render_shop()

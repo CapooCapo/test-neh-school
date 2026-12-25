@@ -1,0 +1,46 @@
+[
+ {
+  "file": "whisper_1.ogg",
+  "license": "CC0 1.0",
+  "author": "mirceakitsune",
+  "page": "https://opengameart.org/content/dialog-vocal-samples",
+  "url": "https://opengameart.org/sites/default/files/vocal_samples.zip",
+  "source_sha256": "89ec34705f4e583dc6f9d98f99b39ed385ba60cd037a9a0531b829fbc811942f",
+  "sha256": "ebd92816cf33f38548cee5b5dd37e26e55eab62a05916684a50b6b33995bc7c6",
+  "edit": "none, taken from the zip as is",
+  "retrieved": "2026-12-25"
+ },
+ {
+  "file": "whisper_2.ogg",
+  "license": "CC0 1.0",
+  "author": "mirceakitsune",
+  "page": "https://opengameart.org/content/dialog-vocal-samples",
+  "url": "https://opengameart.org/sites/default/files/vocal_samples.zip",
+  "source_sha256": "89ec34705f4e583dc6f9d98f99b39ed385ba60cd037a9a0531b829fbc811942f",
+  "sha256": "fd2b55d0340f65bb9f9b600e2115a2f0264201b8dfaa2b2baf9c04b76333beef",
+  "edit": "none, taken from the zip as is",
+  "retrieved": "2026-12-25"
+ },
+ {
+  "file": "whisper_3.ogg",
+  "license": "CC0 1.0",
+  "author": "mirceakitsune",
+  "page": "https://opengameart.org/content/dialog-vocal-samples",
+  "url": "https://opengameart.org/sites/default/files/vocal_samples.zip",
+  "source_sha256": "89ec34705f4e583dc6f9d98f99b39ed385ba60cd037a9a0531b829fbc811942f",
+  "sha256": "d2e335483c910a7ea974155907c3f8ed8ae5cd33082cf119c2f03b83da2e1903",
+  "edit": "none, taken from the zip as is",
+  "retrieved": "2026-12-25"
+ },
+ {
+  "file": "whisper_4.ogg",
+  "license": "CC0 1.0",
+  "author": "mirceakitsune",
+  "page": "https://opengameart.org/content/dialog-vocal-samples",
+  "url": "https://opengameart.org/sites/default/files/vocal_samples.zip",
+  "source_sha256": "89ec34705f4e583dc6f9d98f99b39ed385ba60cd037a9a0531b829fbc811942f",
+  "sha256": "e6c1afcb7d1958531176624f871273301440d4a57accd6e43f2b8671c7496bc4",
+  "edit": "none, taken from the zip as is",
+  "retrieved": "2026-12-25"
+ }
+]

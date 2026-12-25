@@ -7,6 +7,10 @@ const sites = require('./sites');
 const news = require('./news');
 const phoneChannel = require('./phone');
 const soichi = require('./soichi');
+const store = require('./store');
+const baboc = require('./baboc');
+// How long a store page waits for the game (it may be signing in to the cloud shop).
+const STORE_WAIT = 20000;
 
 async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'), onProfile = () => {}, onInstall = () => {}, onGameGone = () => {}, searchWeb = async () => [] } = {}) {
   const story = { evidence: [], stage: '', game: false };
@@ -26,6 +30,20 @@ async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'),
     return true;
   };
 
+  // Baboc's live channel (baboc.js): the pages' WebSocket, and the game's posts.
+  // askGame is defined below; Baboc only calls it once a page asks.
+  const social = baboc.start({ sendToGame, askGame: (message) => askGame(message) });
+
+  // The store's questions to the game, by request id; null when the game is away or too slow.
+  const asked = new Map();
+  let lastAsk = 0;
+  const askGame = (message, wait = STORE_WAIT) => new Promise((resolve) => {
+    const id = ++lastAsk;
+    if (!sendToGame({ ...message, id })) return resolve(null);
+    const timer = setTimeout(() => { asked.delete(id); resolve(null); }, wait);
+    asked.set(id, (reply) => { clearTimeout(timer); resolve(reply); });
+  });
+
   const phone = await phoneChannel.start({
     onChange: (on) => sendToGame({ type: 'phone', on }),
     onPhone: (update) => sendToGame({ type: 'phone_input', ...update }),
@@ -35,6 +53,13 @@ async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'),
     if (message?.type === 'profile') onProfile(message.id);
     // The game sends this only after the player agreed to desktop changes.
     if (message?.type === 'install_gaaglu' && message.consent === true) onInstall();
+    if (['baboc_post', 'baboc_reply', 'baboc_friend', 'chat_in'].includes(message?.type)) return social.fromGame(message);
+    if (message?.type === 'store_reply') {
+      const done = asked.get(message.id);
+      asked.delete(message.id);
+      done?.(message);
+      return;
+    }
     if (message?.type !== 'state') return;
     story.evidence = Array.isArray(message.evidence) ? message.evidence : [];
     story.stage = String(message.stage ?? '');
@@ -59,8 +84,16 @@ async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'),
     if (contact && !sendToGame({ type: 'contact', id: contact })) pendingContact = contact;
     const query = host === sites.HOME_HOST ? url.searchParams.get('q')?.trim() : null;
     const results = query && !sites.isCrisis(query) ? await searchWeb(query) : [];
+    // Baboc: reels are uploaded raw (videos, not forms) and served from this machine.
+    if (host === baboc.DOMAIN) {
+      if (req.method === 'POST') return reply(res, ...(await social.upload(req, url)));
+      const file = social.file(url.pathname);
+      if (file) return reply(res, ...file);
+      return reply(res, ...baboc.render(url, { ws: `ws://${hostHeader}/baboc?token=${social.token}` }));
+    }
     const form = req.method === 'POST' ? await readForm(req) : null;
     if (req.method === 'POST' && !form) return reply(res, 413, 'Too large');
+    if (host === store.DOMAIN) return reply(res, ...(await store.render(req.method, url, form, askGame, { cookie: req.headers.cookie })));
     return reply(res, ...sites.render(host, url, results, { method: req.method, form, cookie: req.headers.cookie }));
   });
 
@@ -74,6 +107,15 @@ async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'),
   const sockets = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, `http://${hostHeader}`);
+    // Baboc's pages (served through Cú Đêm with this run's token) talk live over /baboc.
+    if (url.pathname === '/baboc') {
+      if (req.headers.host !== hostHeader || !social.accept(req)) {
+        socket.destroy();
+        return;
+      }
+      sockets.handleUpgrade(req, socket, head, (ws) => social.attach(ws));
+      return;
+    }
     // Godot sends no Origin; a browser page always does.
     if (url.pathname !== '/game' || url.searchParams.get('token') !== token || req.headers.origin) {
       socket.destroy();
@@ -83,6 +125,7 @@ async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'),
       gameSocket?.close();
       gameSocket = ws;
       story.game = true;
+      social.setGame(true);
       announce();
       sendToGame({ type: 'phone', on: phone.connected() });
       if (pendingContact) {
@@ -93,6 +136,9 @@ async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'),
       ws.on('close', () => {
         if (gameSocket !== ws) return;
         gameSocket = null;
+        social.setGame(false);
+        for (const done of asked.values()) done(null);
+        asked.clear();
         story.game = false;
         onGameGone();
         announce();
@@ -109,10 +155,12 @@ async function start({ port = 0, token = crypto.randomBytes(24).toString('hex'),
         token,
         story,
         sendToGame,
+        askGame,
         phoneUrl: phone.url,
         close: () => {
           phone.close();
           for (const res of listeners) res.end();
+          social.close();
           sockets.close();
           gameSocket?.terminate();
           server.close();

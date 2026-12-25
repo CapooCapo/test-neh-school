@@ -11,8 +11,21 @@ var clock := 0.0
 var bang: AudioStreamPlayer
 # Whether a phone is paired with the hub over the LAN channel (hub/web/phone.js).
 var phone_paired := false
+# The web store's questions (store-nehschool.com/skins), answered with the cloud shop.
+var store: Node
 
 func _ready() -> void:
+	# NEH_STORE_DEMO=1 (store_demo_cloud.gd): pretend orders get boxes of their own, never mixed
+	# with the player's real deliveries.
+	if preload("res://scripts/online/store_demo_cloud.gd").wanted():
+		preload("res://scripts/online/store_deliveries.gd").path = "user://store_deliveries_demo.cfg"
+		preload("res://scripts/online/skins.gd").worn_path = "user://worn_skin_demo.cfg"
+	# The courier with what was bought on the web store, in the house and the town.
+	var where: String = preload("res://scripts/online/store_delivery.gd").mode_of(world)
+	if where != "":
+		var delivery: Node = preload("res://scripts/online/store_delivery.gd").new()
+		add_child(delivery)
+		delivery.setup(world, where)
 	bang = AudioStreamPlayer.new()
 	bang.stream = load("res://assets/audio/door_bang.wav")
 	add_child(bang)
@@ -80,8 +93,22 @@ func _receive(text: String) -> void:
 			world.progression.fear.beat()
 	if message.get("type") == "phone":
 		phone_paired = message.get("on") == true
+	if str(message.get("type", "")).begins_with("store_"):
+		store_link()
+		if store.handles(message):
+			store.receive(message)
+		return
 	if world.has_method("on_hub_message"):
 		world.on_hub_message(message)
+
+# The store's link to the cloud shop, also used by the wardrobe at home (wardrobe.gd).
+func store_link() -> Node:
+	if store == null:
+		store = preload("res://scripts/online/store_link.gd").new()
+		store.name = "StoreLink"
+		store.bridge = self
+		add_child(store)
+	return store
 
 func send_text(text: String) -> void:
 	if linked:

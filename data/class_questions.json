@@ -1,5 +1,5 @@
 {
-  "_note": "Ngân hàng câu hỏi trên lớp (Ngày 2). Mỗi câu: q = câu hỏi, a = 4 đáp án (đáp án ĐÚNG luôn đứng đầu, game tự xáo), why = giải thích ngắn hiện sau khi trả lời. Trình độ lớp 11-12 và tin học cơ bản.",
+  "_note": "Ngân hàng câu hỏi trên lớp (Ngày 2). questions: câu nhỏ cho bài tập (q, a = 4 đáp án, đáp án ĐÚNG luôn đứng đầu, game tự xáo, why = giải thích ngắn). big: câu lý thuyết, mỗi tiết hỏi 1 câu: q, a (đúng đứng đầu), notes = lời giáo viên nói về từng đáp án theo thứ tự của a, explain = phần giảng thêm sau đó.",
   "subjects": [
     {
       "id": "ly", "title": "Vật lý", "teacher": "Thầy dạy Lý", "look": "Male_Adult_14",
@@ -13,6 +13,11 @@
         {"q": "Sóng âm KHÔNG truyền được trong môi trường nào?", "a": ["Chân không", "Nước", "Thép", "Không khí"], "why": "Sóng âm là sóng cơ, cần môi trường vật chất để truyền."},
         {"q": "Liên hệ giữa tốc độ truyền sóng v, bước sóng λ và tần số f là?", "a": ["v = λf", "λ = vf", "f = vλ", "v = λ / f"], "why": "Trong một chu kỳ sóng đi được một bước sóng: λ = vT = v / f."},
         {"q": "Năng lượng của một phôtôn có tần số f là?", "a": ["ε = hf", "ε = h / f", "ε = hf²", "ε = f / h"], "why": "Thuyết lượng tử Planck: ε = hf, h là hằng số Planck."}
+      ],
+      "big": [
+        {"q": "Đơn vị đo cường độ dòng điện là gì?", "a": ["Ampe (A)", "Vôn (V)", "Oát (W)", "Ôm (Ω)"], "notes": ["Đúng rồi.", "Vôn là đơn vị của hiệu điện thế.", "Oát là đơn vị của công suất.", "Ôm là đơn vị của điện trở."], "explain": "Cường độ dòng điện đo bằng ampe, kí hiệu A, dùng ampe kế mắc nối tiếp với mạch. Ba đại lượng liên hệ với nhau qua định luật Ôm: I = U / R."},
+        {"q": "Ai phát hiện ra định luật vạn vật hấp dẫn?", "a": ["Isaac Newton", "Albert Einstein", "Galileo Galilei", "Archimedes"], "notes": ["Đúng rồi.", "Einstein nổi tiếng với thuyết tương đối, ra đời hơn hai trăm năm sau.", "Galileo nghiên cứu sự rơi tự do và dùng kính thiên văn quan sát bầu trời.", "Archimedes tìm ra lực đẩy của chất lỏng lên vật nhúng trong nó."], "explain": "Newton công bố định luật vạn vật hấp dẫn năm 1687: hai vật bất kỳ hút nhau bằng một lực tỉ lệ thuận với tích khối lượng và tỉ lệ nghịch với bình phương khoảng cách giữa chúng."},
+        {"q": "Ánh sáng truyền trong chân không với tốc độ khoảng bao nhiêu?", "a": ["300 000 km/s", "340 m/s", "300 km/s", "3 000 km/h"], "notes": ["Đúng rồi.", "340 m/s là tốc độ của âm thanh trong không khí.", "Con số này nhỏ hơn tốc độ ánh sáng một nghìn lần.", "3 000 km/h chỉ nhanh hơn máy bay phản lực một chút, ánh sáng nhanh hơn rất nhiều."], "explain": "Tốc độ ánh sáng trong chân không c ≈ 3·10⁸ m/s, tức 300 000 km/s. Ánh sáng từ Mặt Trời tới Trái Đất mất khoảng 8 phút 20 giây."}
       ]
     },
     {
@@ -27,6 +32,11 @@
         {"q": "4,4 gam CO₂ (M = 44 g/mol) có bao nhiêu mol?", "a": ["0,1 mol", "1 mol", "0,44 mol", "10 mol"], "why": "n = m / M = 4,4 / 44 = 0,1 mol."},
         {"q": "Khí nào làm đục nước vôi trong?", "a": ["CO₂", "O₂", "N₂", "H₂"], "why": "CO₂ + Ca(OH)₂ → CaCO₃↓ + H₂O, kết tủa trắng làm đục nước vôi."},
         {"q": "Nguyên tố có Z = 11 thuộc nhóm nào?", "a": ["IA (kim loại kiềm)", "IIA", "VIIA", "VIIIA"], "why": "Cấu hình 1s²2s²2p⁶3s¹: một electron lớp ngoài cùng, đó là natri (Na)."}
+      ],
+      "big": [
+        {"q": "Công thức hóa học của nước là gì?", "a": ["H₂O", "CO₂", "H₂O₂", "NaCl"], "notes": ["Đúng rồi.", "CO₂ là khí cacbonic.", "H₂O₂ là hiđro peoxit (nước oxi già), có thêm một nguyên tử oxi.", "NaCl là muối ăn."], "explain": "Mỗi phân tử nước gồm 2 nguyên tử hiđro liên kết với 1 nguyên tử oxi, nên viết là H₂O."},
+        {"q": "Kí hiệu hóa học của sắt là gì?", "a": ["Fe", "S", "Ag", "Cu"], "notes": ["Đúng rồi.", "S là lưu huỳnh.", "Ag là bạc.", "Cu là đồng."], "explain": "Fe lấy từ tên Latin của sắt là ferrum. Nhiều kí hiệu khác cũng lấy từ tên Latin: Ag (argentum, bạc), Cu (cuprum, đồng), Au (aurum, vàng)."},
+        {"q": "Dung dịch có pH = 7 thì có môi trường gì?", "a": ["Trung tính", "Axit", "Bazơ", "Không xác định được"], "notes": ["Đúng rồi.", "Môi trường axit có pH nhỏ hơn 7.", "Môi trường bazơ có pH lớn hơn 7.", "Biết pH là xác định được, chỉ cần so sánh với 7."], "explain": "pH < 7 là axit, pH = 7 là trung tính, pH > 7 là bazơ. Nước cất tinh khiết có pH = 7."}
       ]
     },
     {
@@ -41,6 +51,11 @@
         {"q": "Quá trình tổng hợp ARN từ mạch khuôn ADN gọi là?", "a": ["Phiên mã", "Dịch mã", "Nhân đôi ADN", "Đột biến gen"], "why": "Phiên mã tạo ARN; dịch mã là tổng hợp prôtêin từ mARN."},
         {"q": "Pha sáng của quang hợp diễn ra ở đâu?", "a": ["Màng tilacôit", "Chất nền strôma", "Ti thể", "Tế bào chất"], "why": "Pha sáng ở màng tilacôit; pha tối (chu trình Canvin) ở strôma."},
         {"q": "Hội chứng Đao là do?", "a": ["Ba nhiễm sắc thể số 21", "Mất đoạn nhiễm sắc thể số 5", "Chỉ có một NST X (XO)", "Bộ NST giới tính XXY"], "why": "Đao: thể ba NST 21. XO là Tơcnơ, XXY là Claiphentơ."}
+      ],
+      "big": [
+        {"q": "Bào quan nào tạo ra phần lớn năng lượng (ATP) cho tế bào?", "a": ["Ti thể", "Lục lạp", "Ribôxôm", "Nhân tế bào"], "notes": ["Đúng rồi.", "Lục lạp làm nhiệm vụ quang hợp, biến năng lượng ánh sáng thành chất hữu cơ.", "Ribôxôm là nơi tổng hợp prôtêin.", "Nhân chứa ADN và điều khiển mọi hoạt động của tế bào."], "explain": "Ti thể thực hiện hô hấp tế bào: phân giải chất hữu cơ để tạo ra ATP. Vì vậy ti thể được gọi là «nhà máy năng lượng» của tế bào."},
+        {"q": "Mỗi tế bào sinh dưỡng của người bình thường có bao nhiêu nhiễm sắc thể?", "a": ["46", "23", "44", "48"], "notes": ["Đúng rồi.", "23 là số nhiễm sắc thể trong giao tử (trứng hoặc tinh trùng).", "44 mới chỉ là các nhiễm sắc thể thường, còn thiếu cặp giới tính.", "48 là số nhiễm sắc thể của tinh tinh."], "explain": "Tế bào sinh dưỡng của người có 2n = 46, tức 23 cặp: 22 cặp nhiễm sắc thể thường và 1 cặp giới tính (XX ở nữ, XY ở nam)."},
+        {"q": "Khi quang hợp, cây xanh thải ra khí gì?", "a": ["Khí oxi (O₂)", "Khí cacbonic (CO₂)", "Khí nitơ (N₂)", "Khí hiđro (H₂)"], "notes": ["Đúng rồi.", "CO₂ là khí cây lấy vào để quang hợp, không phải khí thải ra.", "Nitơ chiếm phần lớn không khí nhưng không phải sản phẩm của quang hợp.", "Quang hợp không tạo ra khí hiđro."], "explain": "Quang hợp diễn ra ở lục lạp nhờ diệp lục: khí cacbonic + nước + ánh sáng → chất hữu cơ (glucôzơ) + khí oxi."}
       ]
     },
     {
@@ -55,6 +70,11 @@
         {"q": "sin²x + cos²x bằng?", "a": ["1", "0", "2", "tan x"], "why": "Hằng đẳng thức lượng giác cơ bản, đúng với mọi x."},
         {"q": "Giới hạn lim (x→0) sin x / x bằng?", "a": ["1", "0", "+∞", "Không tồn tại"], "why": "Giới hạn lượng giác cơ bản."},
         {"q": "Cấp số cộng có u₁ = 2, công sai d = 3. Số hạng u₅ là?", "a": ["14", "17", "11", "15"], "why": "uₙ = u₁ + (n − 1)d = 2 + 4·3 = 14."}
+      ],
+      "big": [
+        {"q": "x + 1 = 2 thì x bằng bao nhiêu?", "a": ["1", "3", "2", "0"], "notes": ["Đúng rồi.", "Em cộng thêm 1 vào 2. Phải trừ: chuyển 1 sang vế phải thì đổi dấu.", "2 là vế phải của phương trình, chưa phải giá trị của x.", "Thay x = 0 thì 0 + 1 = 1, không bằng 2."], "explain": "Chuyển 1 sang vế phải và đổi dấu: x = 2 − 1 = 1. Thử lại: 1 + 1 = 2, đúng."},
+        {"q": "Tổng ba góc trong của một tam giác bằng bao nhiêu độ?", "a": ["180°", "360°", "90°", "270°"], "notes": ["Đúng rồi.", "360° là tổng bốn góc của một tứ giác.", "90° là số đo một góc vuông, không phải tổng ba góc.", "270° là ba góc vuông cộng lại, một tam giác không thể có ba góc vuông."], "explain": "Trong mọi tam giác, ba góc cộng lại luôn bằng 180°. Vì vậy một tam giác có nhiều nhất một góc vuông hoặc một góc tù."},
+        {"q": "Số nào sau đây là số nguyên tố?", "a": ["7", "1", "9", "15"], "notes": ["Đúng rồi.", "1 không phải số nguyên tố vì nó chỉ có một ước.", "9 = 3 × 3, nên 9 có ước là 3.", "15 = 3 × 5, nên 15 chia hết cho 3 và 5."], "explain": "Số nguyên tố là số tự nhiên lớn hơn 1, chỉ có hai ước là 1 và chính nó. 7 chỉ chia hết cho 1 và 7."}
       ]
     },
     {
@@ -69,6 +89,11 @@
         {"q": "Một cây có n đỉnh thì có bao nhiêu cạnh?", "a": ["n − 1", "n", "n + 1", "2n"], "why": "Cây liên thông và không có chu trình: đúng n − 1 cạnh."},
         {"q": "Bubble sort trong trường hợp xấu nhất có độ phức tạp?", "a": ["O(n²)", "O(n)", "O(log n)", "O(n log n)"], "why": "Hai vòng lặp lồng nhau, mỗi vòng tới n lần."},
         {"q": "Quy hoạch động khác chia để trị ở điểm nào?", "a": ["Lưu lại kết quả các bài toán con chồng lấn", "Không bao giờ dùng đệ quy", "Luôn chọn phương án tốt nhất tại chỗ", "Chỉ chạy được trên mảng"], "why": "Bài toán con lặp lại được tính một lần rồi dùng lại. Chọn tốt nhất tại chỗ là tham lam."}
+      ],
+      "big": [
+        {"q": "Cấu trúc dữ liệu «vào trước ra trước» (FIFO) là gì?", "a": ["Hàng đợi (queue)", "Ngăn xếp (stack)", "Cây (tree)", "Mảng (array)"], "notes": ["Đúng rồi.", "Ngăn xếp là «vào sau ra trước» (LIFO), ngược với hàng đợi.", "Cây là cấu trúc phân cấp cha–con, không có quy tắc vào–ra.", "Mảng truy cập phần tử theo chỉ số, không có quy tắc vào–ra."], "explain": "Hàng đợi giống xếp hàng mua vé: ai đến trước được phục vụ trước. Phần tử mới thêm vào cuối, lấy ra ở đầu."},
+        {"q": "Tìm kiếm nhị phân chỉ dùng được khi mảng như thế nào?", "a": ["Đã được sắp xếp", "Có số phần tử chẵn", "Không có phần tử trùng nhau", "Có ít hơn 1000 phần tử"], "notes": ["Đúng rồi.", "Số phần tử chẵn hay lẻ đều tìm được, chỉ cần lấy phần tử giữa.", "Có phần tử trùng vẫn tìm được, chỉ là có thể gặp một trong các bản trùng.", "Mảng càng lớn thì tìm kiếm nhị phân càng có lợi, không có giới hạn này."], "explain": "Mỗi bước so sánh với phần tử ở giữa rồi bỏ đi một nửa. Chỉ biết bỏ nửa nào khi các phần tử đã xếp theo thứ tự, nên mảng phải được sắp xếp trước."},
+        {"q": "Thuật toán là gì?", "a": ["Một dãy hữu hạn bước rõ ràng để giải một bài toán", "Một ngôn ngữ lập trình", "Một chương trình máy tính đã chạy được", "Một bộ phận phần cứng của máy tính"], "notes": ["Đúng rồi.", "Ngôn ngữ lập trình chỉ là công cụ để viết thuật toán.", "Chương trình là thuật toán đã được viết bằng một ngôn ngữ lập trình, hai khái niệm khác nhau.", "Thuật toán là cách làm, không phải thiết bị."], "explain": "Thuật toán có thể viết bằng lời, sơ đồ khối hay mã giả. Nó phải có hữu hạn bước, mỗi bước rõ ràng và cho ra kết quả."}
       ]
     },
     {
@@ -83,6 +108,30 @@
         {"q": "Giá trị True trong Python có kiểu dữ liệu gì?", "a": ["bool", "int", "str", "None"], "why": "True và False là hai giá trị của kiểu bool."},
         {"q": "Một hàm gọi lại chính nó được gọi là?", "a": ["Đệ quy", "Vòng lặp", "Con trỏ", "Lớp (class)"], "why": "Hàm đệ quy cần một điều kiện dừng để không gọi mãi."},
         {"q": "Sau x = 5 rồi x += 3, x bằng bao nhiêu?", "a": ["8", "5", "3", "53"], "why": "x += 3 nghĩa là x = x + 3."}
+      ],
+      "big": [
+        {"q": "Trong Python, lệnh nào in chữ ra màn hình?", "a": ["print()", "input()", "len()", "echo"], "notes": ["Đúng rồi.", "input() dùng để nhận dữ liệu người dùng gõ từ bàn phím.", "len() trả về số phần tử của danh sách hoặc độ dài chuỗi.", "echo là lệnh của dòng lệnh (shell), không có trong Python."], "explain": "print() in giá trị ra màn hình, ví dụ print(\"Xin chào\"). Có thể in nhiều giá trị cùng lúc: print(\"Tổng:\", 5)."},
+        {"q": "Trong Python, chỉ số của phần tử đầu tiên trong danh sách là bao nhiêu?", "a": ["0", "1", "-1", "Tùy từng danh sách"], "notes": ["Đúng rồi.", "Một số ngôn ngữ khác đánh số từ 1, còn Python đánh số từ 0.", "a[-1] là phần tử cuối cùng chứ không phải đầu tiên.", "Mọi danh sách trong Python đều bắt đầu từ chỉ số 0."], "explain": "a[0] là phần tử đầu tiên, a[len(a) − 1] (hay a[-1]) là phần tử cuối cùng."},
+        {"q": "Kết quả của 7 % 3 trong Python là bao nhiêu?", "a": ["1", "2", "2.333…", "21"], "notes": ["Đúng rồi.", "2 là kết quả của 7 // 3 (phần nguyên của phép chia).", "2.333… là kết quả của 7 / 3 (phép chia thường).", "21 là 7 × 3. Dấu % không phải phép nhân."], "explain": "% là phép chia lấy dư: 7 = 3 × 2 + 1, nên 7 % 3 = 1."}
+      ]
+    },
+    {
+      "id": "su", "title": "Lịch sử", "teacher": "Cô dạy Sử", "look": "Female_Adult_12",
+      "intro": "Cả lớp mở vở, hôm nay ôn lại các mốc lịch sử.",
+      "questions": [
+        {"q": "Hai Bà Trưng khởi nghĩa chống quân Đông Hán vào năm nào?", "a": ["Năm 40", "Năm 938", "Năm 1010", "Năm 1428"], "why": "Năm 40, Trưng Trắc và Trưng Nhị khởi nghĩa ở Mê Linh."},
+        {"q": "Lý Thái Tổ dời đô từ Hoa Lư ra Đại La (Thăng Long) vào năm nào?", "a": ["1010", "1009", "1054", "1226"], "why": "Năm 1010 vua ban Chiếu dời đô và đổi tên Đại La thành Thăng Long."},
+        {"q": "Ai lãnh đạo cuộc khởi nghĩa Lam Sơn?", "a": ["Lê Lợi", "Nguyễn Trãi", "Quang Trung", "Trần Hưng Đạo"], "why": "Lê Lợi lãnh đạo khởi nghĩa (1418–1427); Nguyễn Trãi là mưu sĩ, viết Bình Ngô đại cáo."},
+        {"q": "Vua Quang Trung đại phá quân Thanh vào dịp nào?", "a": ["Tết Kỷ Dậu 1789", "Năm 1771", "Năm 1802", "Năm 1858"], "why": "Đầu xuân Kỷ Dậu 1789, trận Ngọc Hồi – Đống Đa giải phóng Thăng Long. 1771 là năm Tây Sơn khởi nghĩa."},
+        {"q": "Triều đại phong kiến cuối cùng của Việt Nam là?", "a": ["Nhà Nguyễn", "Nhà Lê", "Nhà Trần", "Nhà Tây Sơn"], "why": "Nhà Nguyễn (1802–1945); vua cuối cùng là Bảo Đại."},
+        {"q": "Ngày 2/9/1945 có sự kiện gì?", "a": ["Chủ tịch Hồ Chí Minh đọc Tuyên ngôn Độc lập", "Chiến thắng Điện Biên Phủ", "Giải phóng miền Nam", "Ký Hiệp định Giơ-ne-vơ"], "why": "Tại quảng trường Ba Đình, Tuyên ngôn Độc lập khai sinh nước Việt Nam Dân chủ Cộng hòa."},
+        {"q": "Kinh đô của nhà Nguyễn đặt ở đâu?", "a": ["Huế (Phú Xuân)", "Thăng Long", "Hoa Lư", "Gia Định"], "why": "Vua Gia Long đóng đô ở Phú Xuân (Huế) từ năm 1802."},
+        {"q": "Chiến tranh thế giới thứ hai kết thúc vào năm nào?", "a": ["1945", "1918", "1939", "1954"], "why": "Chiến tranh bắt đầu năm 1939, kết thúc năm 1945. 1918 là năm kết thúc Chiến tranh thế giới thứ nhất."}
+      ],
+      "big": [
+        {"q": "Vua Hàm Nghi lên ngôi vào năm nào?", "a": ["1884", "1885", "1858", "1945"], "notes": ["Đúng rồi.", "1885 là năm vua rời kinh thành và chiếu Cần Vương được ban ra, không phải năm lên ngôi.", "1858 là năm Pháp nổ súng tấn công Đà Nẵng, khi đó vua Tự Đức đang trị vì.", "1945 là năm vua Bảo Đại thoái vị, chấm dứt chế độ phong kiến."], "explain": "Hàm Nghi lên ngôi năm 1884 khi còn rất nhỏ. Năm 1885, sau trận phản công ở kinh thành Huế thất bại, Tôn Thất Thuyết đưa vua ra Tân Sở và nhân danh vua ban chiếu Cần Vương, kêu gọi cả nước chống Pháp."},
+        {"q": "Chiến thắng Điện Biên Phủ diễn ra vào năm nào?", "a": ["1954", "1975", "1945", "1972"], "notes": ["Đúng rồi.", "1975 là năm giải phóng miền Nam, thống nhất đất nước.", "1945 là năm Cách mạng tháng Tám thành công.", "1972 là trận «Điện Biên Phủ trên không» ở Hà Nội, một sự kiện khác."], "explain": "Chiến dịch Điện Biên Phủ kết thúc ngày 7/5/1954. Hai tháng sau Hiệp định Giơ-ne-vơ được ký, chấm dứt cuộc kháng chiến chống Pháp."},
+        {"q": "Ai đánh tan quân Nam Hán trên sông Bạch Đằng năm 938?", "a": ["Ngô Quyền", "Trần Hưng Đạo", "Lê Hoàn", "Lý Thường Kiệt"], "notes": ["Đúng rồi.", "Trần Hưng Đạo cũng thắng trên sông Bạch Đằng, nhưng là năm 1288, đánh quân Nguyên Mông.", "Lê Hoàn thắng quân Tống trên sông Bạch Đằng năm 981.", "Lý Thường Kiệt chặn quân Tống ở phòng tuyến sông Như Nguyệt năm 1077."], "explain": "Năm 938, Ngô Quyền cho cắm cọc gỗ dưới lòng sông Bạch Đằng, nhử quân Nam Hán vào lúc nước lên rồi đánh khi nước rút. Năm 939 ông xưng vương, mở ra thời kỳ độc lập lâu dài."}
       ]
     }
   ]

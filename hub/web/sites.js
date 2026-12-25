@@ -6,11 +6,13 @@ const school = require('./school');
 const registry = require('./registry');
 const social = require('./social');
 const soichi = require('./soichi');
+const store = require('./store');
+const baboc = require('./baboc');
 const { escape, fold } = require('./text');
 const QRCode = require('qrcode');
 
 const SEARCH = 'gaaglu.com';
-const DOMAINS = [SEARCH, ...news.DOMAINS, school.DOMAIN, registry.DOMAIN, social.DOMAIN, soichi.DOMAIN];
+const DOMAINS = [SEARCH, ...news.DOMAINS, school.DOMAIN, registry.DOMAIN, social.DOMAIN, soichi.DOMAIN, store.DOMAIN, baboc.DOMAIN];
 // Gaaglu opens on these two tabs: its own search page and Sợi Chỉ.
 const START_TABS = [`https://${SEARCH}/`, soichi.HOME];
 const HOME = `https://${SEARCH}/`;
@@ -50,7 +52,7 @@ function blend(query, results) {
   const stories = news.search(query);
   const lead = stories.slice(0, 3);
   const rest = stories.slice(3);
-  const local = [...school.search(query), ...soichi.search(query), ...social.search(query), ...registry.search(query)];
+  const local = [...school.search(query), ...store.search(query), ...baboc.search(query), ...soichi.search(query), ...social.search(query), ...registry.search(query)];
   const list = [...local, ...results].map(resultItem);
   rest.forEach((story, index) => list.splice(index * 3 + local.length + 1, 0, resultItem(story)));
   return (lead.length ? storyBox(lead) : '') + list.join('');

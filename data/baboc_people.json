@@ -1,0 +1,14 @@
+{
+  "_note": "Người trong game trên Baboc (hub/web/baboc.js): tên và vai lấy từ game (day_crowd.gd FRIENDS, town_story.gd CAST), ảnh là ảnh nhân vật của NEH School Store (hub/assets/store). friend: true là đã là bạn của Peter từ đầu. Lời nhắn của họ để trống: cốt truyện viết rồi thêm vào \"replies\" (handle -> danh sách câu, lần lượt trả lời mỗi tin Peter gửi) hoặc game gửi {type:\"baboc_reply\", from, text}. Lời mời kết bạn chỉ được chấp nhận khi game gửi {type:\"baboc_friend\", handle, accept:true}.",
+  "people": [
+    {"handle": "ba-ro", "name": "Ba Rô", "role": "Nhóm bạn", "art": "skin-mac-dinh", "friend": true},
+    {"handle": "huna", "name": "Huna", "role": "Nhóm bạn", "art": "skin-hoc-tro", "friend": true},
+    {"handle": "bo-to", "name": "Bơ Tồ", "role": "Nhóm bạn · Cà Phê Bến Sông", "art": "skin-bo-to", "friend": true},
+    {"handle": "co-hoa", "name": "Cô Hoa", "role": "Bưu điện Bến Trầu", "art": "skin-tham-tu", "friend": false},
+    {"handle": "ba-sau", "name": "Bà Sáu", "role": "Tiệm của Bà Sáu", "art": "skin-phong-vien", "friend": false},
+    {"handle": "anh-phuc", "name": "Anh Phúc", "role": "Quán phở", "art": "skin-lop-truong", "friend": false},
+    {"handle": "chi-mai", "name": "Chị Mai", "role": "Sạp chuối ở chợ", "art": "skin-giao-vien", "friend": false},
+    {"handle": "bac-luc", "name": "Bác Lực", "role": "Sạp trà đá cạnh cầu", "art": "skin-bac-bao-ve", "friend": false}
+  ],
+  "replies": {}
+}

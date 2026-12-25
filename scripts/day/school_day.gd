@@ -1,7 +1,7 @@
 extends Node
 # Ngày 2 · Một ngày ở trường (after the walk from home, school_morning.gd), the Ngày 2 flow:
-#  - 07:30 Tiết 1: the teacher, the roll call, questions (class_quiz.gd), then ask more, take
-#    notes or not; the seatmate's talk. Wrong answers never lock anything.
+#  - 07:30 Tiết 1: the teacher, the roll call, one question (class_quiz.gd), explained right or
+#    wrong, then the seatmate whispers (subtitles, no choice). Wrong answers never lock anything.
 #  - 09:00-09:15 giải lao in the corridor: the worried friend at the class door, the vending
 #    machine, the notice board, a classmate to talk to.
 #  - 09:15 Tiết 2, then the careful friend (data, or homework: SQ01), and at 11:00 the lab
@@ -89,8 +89,15 @@ const AFTERNOON_RECESS := 870.0
 const AFTERNOON_ENDS := 975.0
 const SCHOOL_OUT := 1050.0
 const EVENING := 1050.0
-const QUESTIONS_PER_PERIOD := 3
-const HOMEWORK_QUESTIONS := 3
+# One theory question a session: Tiết 1 in the morning, Tiết 3 in the afternoon. The teacher calls
+# on Peter, asks the subject's question (its `big` list) and explains it, right or wrong.
+const ASK_PERIODS := [0, 2]
+const QUESTIONS_PER_PERIOD := 1
+# Knowledge for the question answered right on his own (with a hint: 1); joining Tiết 4's group work: 1.
+const BIG_KNOWLEDGE := 3
+const GROUP_KNOWLEDGE := 1
+# Homework is one big question too, explained whatever the answer.
+const HOMEWORK_QUESTIONS := 1
 const HOMEWORK_PAY := 5
 const LAB_PAY := 5
 # Long jump: a competition's best from here earns the contractor's praise, from the lower mark a
@@ -130,6 +137,12 @@ var library: LibraryRoom
 var cameras: CameraSystem
 var guard: Node3D
 var bell: AudioStreamPlayer
+# The seatmate's whispering (assets/audio/whisper, CC0): one syllable after another while his
+# subtitle types out.
+var whisper: AudioStreamPlayer
+const WHISPERS := [preload("res://assets/audio/whisper/whisper_1.ogg"), preload("res://assets/audio/whisper/whisper_2.ogg"),
+	preload("res://assets/audio/whisper/whisper_3.ogg"), preload("res://assets/audio/whisper/whisper_4.ogg")]
+const WHISPER_DB := -15.0
 var cover: ColorRect
 var cover_text: Label
 var rng := RandomNumberGenerator.new()
@@ -199,6 +212,7 @@ func setup(school: Node3D, seed_value := 0) -> void:
 	world.get_node("HUD").get_child(0).add_child(quiz)
 	quiz.setup()
 	quiz.rng.seed = rng.randi()
+	quiz.answered.connect(_on_quiz_answered)
 	card = Card.new()
 	world.get_node("HUD").get_child(0).add_child(card)
 	card.setup()
@@ -212,6 +226,9 @@ func setup(school: Node3D, seed_value := 0) -> void:
 	bell.stream = preload("res://assets/audio/school_bell.wav")
 	bell.volume_db = -6.0
 	add_child(bell)
+	whisper = AudioStreamPlayer.new()
+	whisper.volume_db = WHISPER_DB
+	add_child(whisper)
 	# From the town (school_morning.gd): the time Peter came through the gate.
 	minute = float(world.get_tree().get_meta("school_day_minute", START_MINUTE))
 	world.get_tree().remove_meta("school_day_minute")
@@ -277,6 +294,28 @@ func todays_subjects() -> Array:
 	if chosen.size() < PERIODS.size():
 		chosen = pick_subjects(bank, PERIODS.size(), rng)
 	return chosen
+
+# The big question(s) for a period or homework, none asked twice in a day; a subject without any
+# falls back to its small questions.
+var big_asked: Array = []
+func pick_big(subject: Dictionary, count: int) -> Array:
+	var all: Array = subject.get("big", [])
+	if all.is_empty():
+		return pick_questions(subject, count)
+	var pool: Array = all.filter(func(item: Dictionary) -> bool: return not big_asked.has(item.q))
+	if pool.size() < count:
+		pool = all.duplicate()
+	var chosen := []
+	while chosen.size() < count and not pool.is_empty():
+		var item: Dictionary = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+		big_asked.append(item.q)
+		chosen.append(item)
+	return chosen
+
+# The teacher talks while explaining a period's answer.
+func _on_quiz_answered(_ok: bool) -> void:
+	if quiz_mode == "lesson" and is_instance_valid(crowd.teacher):
+		crowd.teacher.play("talk")
 
 func pick_questions(subject: Dictionary, count: int) -> Array:
 	var pool: Array = subject.questions.duplicate()
@@ -596,7 +635,7 @@ func hint() -> String:
 	match step:
 		Step.WALK: return "Dãy A, tầng 1 · lớp thứ ba từ trái sang" + (" · trễ giờ rồi!" if minute >= MORNING else " · trống vào lớp lúc %s" % clock_of(MORNING))
 		Step.SIT: return "Ghế giữa, hàng thứ ba · E để ngồi"
-		Step.LESSON: return "Trả lời câu hỏi của %s · 1–4 chọn đáp án" % subjects[period].teacher.to_lower()
+		Step.LESSON: return ("Trả lời câu hỏi của %s · 1–4 chọn đáp án" if period in ASK_PERIODS else "Nghe %s giảng bài") % subjects[period].teacher.to_lower()
 		Step.RECESS: return "Tới %s · tự do · máy bán nước, bảng tin, bạn bè ở hành lang · Tab điện thoại" % clock_of(RECESS_ENDS)
 		Step.BREAK:
 			var extra := []
@@ -709,38 +748,20 @@ func _run_period(index: int) -> void:
 	await _wait(3.6)
 	if not is_instance_valid(quiz):
 		return
-	# How Peter takes part: "answer", "hint" (two wrong answers struck out) or "skip".
-	var mode := "answer"
-	if index == 2:
-		mode = await _called_on(subject)
+	if index in ASK_PERIODS:
+		await _ask_question(subject)
 	elif index == 3:
-		mode = await _group_work(subject)
-	var got := 0
-	var of := 0
-	if mode != "skip":
-		quiz_mode = "lesson"
-		quiz.hinted = mode == "hint"
-		quiz.open("%s · %s" % [subject.title, subject.teacher], pick_questions(subject, QUESTIONS_PER_PERIOD))
-		var result: Array = await quiz.finished
-		quiz.hinted = false
-		got = result[0]
-		of = result[1]
-	right += got
-	asked += of
-	var learned := got if mode == "answer" else got / 2
-	State.learn(gear, learned)
-	_save_gear()
+		await _group_work(subject)
+	else:
+		world.progression.subtitle(subject.teacher, line("lecture", "%s giảng bài, cả lớp chép bài" % subject.teacher.to_lower()), 4.0)
+		await _wait(4.2)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if of > 0:
-		var verdict := "Tốt lắm, cả lớp học theo bạn này." if got == of else ("Được, nhưng về ôn lại nhé." if got > 0 else "Không sao, cô giảng lại cho cả lớp.")
-		world.progression.subtitle(subject.teacher, "Đúng %d/%d câu. %s%s" % [got, of, verdict, (" · +%d kiến thức" % learned) if learned > 0 else ""], 3.0)
 	if is_instance_valid(crowd.teacher):
 		crowd.teacher.play("idle")
 	await _wait(2.2)
-	await _teacher_followup(subject)
 	match index:
 		0:
-			await _seatmate_talk()
+			await _seatmate_whisper()
 			_cut("%s · Giải lao" % clock_of(RECESS), _start_recess, 1.2)
 		1:
 			await _careful_talk()
@@ -769,38 +790,35 @@ func _start_period(subject: Dictionary, start: float) -> void:
 	bell.play()
 	world.progression.subtitle(subject.teacher, "Cả lớp đứng · điểm danh. " + str(subject.intro), 3.0)
 
-# After the questions: ask the teacher more, take notes, or leave it.
-func _teacher_followup(subject: Dictionary) -> void:
-	var picked := await ask(subject.teacher, line("teacher_after_%s" % subject.id, "%s hỏi cả lớp còn gì chưa hiểu" % subject.teacher.to_lower()),
-		["Hỏi thêm", "Ghi chép vào sổ", "Không hỏi"])
-	match picked:
-		0:
-			State.learn(gear)
-			_save_gear()
-			await ask(subject.teacher, line("teacher_explain_%s" % subject.id, "%s giảng thêm phần kiến thức của bài" % subject.teacher.to_lower()), ["Cảm ơn cô"], "+1 kiến thức")
-		1:
-			State.note(gear, "lesson_%s" % subject.id, "Bài %s" % subject.title, line("lesson_note_%s" % subject.id, "những ý chính của bài %s" % subject.title), true)
-			_save_gear()
-			hud.show_tip("Đã ghi bài %s vào sổ" % subject.title, 3.0)
+# Tiết 1's end: the seatmate whispers across the desk, nothing to pick. What he saw of the missing
+# student comes only once the group's messages were read; otherwise the lesson.
+const WHISPER_SECONDS := 3.2
+func _seatmate_whisper() -> void:
+	var mate := "%s (thì thầm)" % who("seatmate")
+	var lines: Array = [line("seatmate_open", "bạn cùng bàn quay sang nói chuyện sau tiết học")]
+	if State.has(gear, "day2_phone_checked"):
+		lines.append(line("seatmate_missing", "bạn cùng bàn kể điều mình biết về %s" % who("missing")))
+		State.mark(gear, "asked_seatmate_about_missing")
+		_save_gear()
+	else:
+		lines.append(line("seatmate_lesson", "bạn cùng bàn bàn về bài vừa học"))
+	for text: String in lines:
+		world.progression.subtitle(mate, text, WHISPER_SECONDS)
+		var typing: float = text.length() / world.progression.TYPE_SPEED
+		_whisper_while(typing + 0.4)
+		await _wait(WHISPER_SECONDS + typing)
 
-# Tiết 1's seatmate. What is about the missing student opens once the group's messages were read.
-func _seatmate_talk() -> void:
-	var mate := who("seatmate")
-	var knows := State.has(gear, "day2_phone_checked")
-	var picked := await ask("%s · bạn cùng bàn" % mate, line("seatmate_open", "bạn cùng bàn quay sang nói chuyện sau tiết học"), [
-		{"text": "Hỏi về %s" % who("missing") + ("" if knows else " (chưa đọc tin nhắn của nhóm)"), "disabled": not knows},
-		"Nói chuyện về bài học", "Hỏi về hoạt động sau giờ học", "Kết thúc"])
-	match picked:
-		0:
-			State.mark(gear, "asked_seatmate_about_missing")
-			State.relate(gear, "contractor")
-			await ask(mate, line("seatmate_missing", "bạn cùng bàn kể điều mình biết về %s" % who("missing")), ["Tiếp"])
-		1:
-			State.relate(gear, "contractor")
-			await ask(mate, line("seatmate_lesson", "bạn cùng bàn bàn về bài vừa học"), ["Tiếp"])
-		2:
-			await ask(mate, line("seatmate_after", "kể các câu lạc bộ sinh hoạt sau giờ học"), ["Tiếp"])
-	_save_gear()
+# Whispered syllables, a little apart and never quite the same, for `seconds`.
+var whispering := false
+func _whisper_while(seconds: float) -> void:
+	whispering = true
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until and is_instance_valid(whisper) and whisper.is_inside_tree():
+		whisper.stream = WHISPERS[rng.randi() % WHISPERS.size()]
+		whisper.pitch_scale = rng.randf_range(0.88, 1.12)
+		whisper.play()
+		await _wait(rng.randf_range(0.13, 0.24))
+	whispering = false
 
 # Tiết 2's end: the careful friend about the equipment's data, or a homework of hers (SQ01).
 func _careful_talk() -> void:
@@ -820,7 +838,7 @@ func _careful_talk() -> void:
 			if not homework_open:
 				State.mark(gear, "homework_open")
 				_pick_homework()
-				await ask("Nhiệm vụ phụ · Bài tập của %s" % friend, "%s\n\nBài tập môn %s, %d câu. Làm ở thư viện vào giờ trưa hoặc sau giờ học." % [line("careful_homework", "%s nhờ làm giúp một bài tập" % friend), homework_subject.title, HOMEWORK_QUESTIONS], ["Nhận"])
+				await ask("Nhiệm vụ phụ · Bài tập của %s" % friend, "%s\n\nBài tập môn %s, một câu lý thuyết. Làm ở thư viện vào giờ trưa hoặc sau giờ học." % [line("careful_homework", "%s nhờ làm giúp một bài tập" % friend), homework_subject.title], ["Nhận"])
 	_save_gear()
 
 func _pick_homework() -> void:
@@ -847,24 +865,37 @@ func _late_morning() -> void:
 				await ask(teacher, line("lab_missing_stop", "%s kết thúc câu chuyện, bảo cả lớp chuẩn bị nghỉ trưa" % teacher), ["Dạ"])
 	_save_gear()
 
-# Tiết 3: the teacher calls on Peter.
-func _called_on(subject: Dictionary) -> String:
-	var picked := await ask(subject.teacher, line("called_on", "%s gọi Peter lên trả lời" % subject.teacher.to_lower()), ["Trả lời", "Xin gợi ý", "Không biết"])
-	if picked == 2:
-		await ask(subject.teacher, line("called_dont_know", "%s giảng lại cho cả lớp" % subject.teacher.to_lower()), ["Ngồi xuống"], "Không trả lời thì không có điểm kiến thức tiết này")
-		return "skip"
-	return "hint" if picked == 1 else "answer"
+# Tiết 1 and Tiết 3: the teacher calls on Peter ("Xin mời em trả lời"), asks one theory question and
+# explains it. Peter can ask for a hint (two wrong answers struck out) or say he doesn't know.
+func _ask_question(subject: Dictionary) -> void:
+	quiz_mode = "lesson"
+	quiz.hinted = false
+	# The teacher's line moves into the quiz's speech box: no subtitle under it.
+	world.progression.subtitle_label.hide()
+	quiz.call_line = line("called_on", "%s mời Peter trả lời" % subject.teacher.to_lower())
+	quiz.open(subject.title, pick_big(subject, QUESTIONS_PER_PERIOD), subject.teacher, true)
+	var result: Array = await quiz.finished
+	var got: int = result[0]
+	right += got
+	asked += result[1]
+	var learned := (1 if quiz.hinted else BIG_KNOWLEDGE) if got > 0 else 0
+	quiz.hinted = false
+	State.learn(gear, learned)
+	_save_gear()
+	if learned > 0:
+		hud.show_tip("+%d kiến thức" % learned, 3.0)
 
-# Tiết 4: group work, then the short test with it.
-func _group_work(subject: Dictionary) -> String:
-	var picked := await ask("Bài tập nhóm · %s" % subject.title, line("group_work", "cả lớp chia nhóm làm bài, nộp bài kiểm tra ngắn"), ["Tham gia làm bài", "Quan sát"])
+# Tiết 4: group work, no question.
+func _group_work(subject: Dictionary) -> void:
+	var picked := await ask("Bài tập nhóm · %s" % subject.title, line("group_work", "cả lớp chia nhóm làm bài"), ["Tham gia làm bài", "Quan sát"])
 	if picked == 0:
 		State.mark(gear, "group_work_joined")
+		State.learn(gear, GROUP_KNOWLEDGE)
 		_save_gear()
-		return "answer"
+		hud.show_tip("+%d kiến thức" % GROUP_KNOWLEDGE, 3.0)
+		return
 	State.note(gear, "group_work_seen", "Bài tập nhóm", line("group_work_watch", "ghi lại cách nhóm khác làm bài"), true)
 	_save_gear()
-	return "skip"
 
 # The afternoon break, in the seat: a classmate asks for help, a notice on the phone.
 # The afternoon break, in the seat: no menus; a classmate chats and the school's notice arrives on
@@ -1155,7 +1186,7 @@ func ask_homework(source := "careful") -> void:
 	var helper := who("careful")
 	var can_ask := source == "classmate" and (State.has(gear, "lunch_with_careful") or State.relation(gear, "careful") >= 2)
 	var title := "Bài tập của %s" % helper if source == "careful" else "%s nhờ giải bài tập" % who("classmate")
-	var picked := await ask(title, "%s\n\nBài tập môn %s, %d câu. Đúng ít nhất 2 câu là xong." % [line("homework_" + source, "nhờ giúp bài tập"), homework_subject.title, HOMEWORK_QUESTIONS], [
+	var picked := await ask(title, "%s\n\nBài tập môn %s, một câu lý thuyết. Trả lời đúng là xong, sai thì xem lời giải rồi thử lại sau." % [line("homework_" + source, "nhờ giúp bài tập"), homework_subject.title], [
 		"Tự giải", "Dùng gợi ý (thưởng ít hơn)",
 		{"text": "Nhờ %s hỗ trợ" % helper + ("" if can_ask else " (cần thân với %s hơn)" % helper), "disabled": not can_ask},
 		"Để sau"])
@@ -1166,16 +1197,17 @@ func ask_homework(source := "careful") -> void:
 		return
 	quiz_mode = "homework"
 	quiz.hinted = picked == 1
-	quiz.open("Bài tập · %s" % homework_subject.title, pick_questions(homework_subject, HOMEWORK_QUESTIONS))
+	world.progression.subtitle_label.hide()
+	quiz.open("Bài tập · %s" % homework_subject.title, pick_big(homework_subject, HOMEWORK_QUESTIONS))
 	var result: Array = await quiz.finished
 	quiz.hinted = false
 	quiz_mode = "lesson"
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	add_minutes(10.0)
-	if result[0] >= 2:
-		_finish_homework(source, 2 if picked == 0 else 1, "Đúng %d/%d câu." % [result[0], result[1]])
+	if result[0] >= HOMEWORK_QUESTIONS:
+		_finish_homework(source, 2 if picked == 0 else 1, "Trả lời đúng.")
 	else:
-		await ask(title, "Đúng %d/%d câu. Sửa lại chỗ sai rồi thử lại sau nhé." % [result[0], result[1]], ["Đóng"])
+		await ask(title, "Chưa đúng. Xem lại lời giải rồi thử lại sau nhé.", ["Đóng"])
 
 func _finish_homework(source: String, knowledge: int, words: String) -> void:
 	var first := State.mark(gear, "homework_completed" if source == "careful" else "classmate_homework_completed")

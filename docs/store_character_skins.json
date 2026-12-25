@@ -1,0 +1,8 @@
+{
+  "_note": "Skin mới cho cửa hàng NEH School Online (store-nehschool.com, tủ đồ trong nhà Peter). Thêm vào seeds/shop_items.json của repo neh-school-cloud rồi deploy thì mới mua và mặc được; trước đó store hiện 'Sắp mở bán'. Ngoại hình phía game: scripts/online/skins.gd. Trường slot/rotation/updatedAt để cloud tự điền như các skin đang có.",
+  "items": [
+    {"id": "skin-bo-to", "kind": "skin", "name": "Bơ Tồ", "desc": "Sơ mi xanh xắn tay áo của Bơ Tồ, chủ quán Cà Phê Bến Sông.", "price": 180, "basePrice": 180, "discountPct": 0, "featured": false, "stock": -1},
+    {"id": "skin-bac-bao-ve", "kind": "skin", "name": "Bác bảo vệ", "desc": "Đồng phục bảo vệ Trường NEH: mũ kê-pi, cà vạt, quần túi hộp.", "price": 260, "basePrice": 260, "discountPct": 0, "featured": false, "stock": -1},
+    {"id": "skin-ong-gia-noel", "kind": "skin", "name": "Ông già Noel", "desc": "Bộ đồ đỏ, thắt lưng đen, mũ đỏ viền trắng và bộ râu bạc. Trang phục mùa Giáng Sinh.", "price": 300, "basePrice": 300, "discountPct": 0, "featured": true, "stock": -1}
+  ]
+}

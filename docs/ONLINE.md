@@ -42,6 +42,11 @@ chung** chạy trên một **máy chủ Godot headless (EC2)** — xem repo hạ
 - Mặc: `POST /api/me/equip {itemId}` — chỉ món `kind: "skin"` và phải có trong `neh-inventory` (trừ mặc định). Trạng thái lưu ở `players.equippedSkin`, `GET /api/me` trả về.
 - Đổi tên: `POST /api/me/profile {name}` (2–24 ký tự) → tên hiện trong sảnh, trên đầu nhân vật với đồng đội.
 - Skin đang mặc hiện trên nhân vật 3D ở sảnh/cửa hàng (góc phải) và trên avatar của bạn trong mắt đồng đội trong trận.
+- Mua trên web: NEH School Store `store-nehschool.com` trong trình duyệt Cú Đêm (tìm "skin" trên Gaaglu). Cùng ví, cùng tài khoản: hub hỏi game (`store_*` qua `/game`), game gọi `load_shop` / `buy` / `equip_skin` / `list_orders` (`scripts/online/store_link.gd`). Cần game đang ở trong một chương (menu chính không nối hub).
+- Giao hàng: đơn trên web thành một hộp (`scripts/online/store_deliveries.gd`, `user://store_deliveries.cfg`). 8 giây sau shipper Siêu Siêu Tốc mang tới (`store_delivery.gd`): ở nhà thì gõ cửa và đứng ở cửa chính, ngoài phố thì đi bộ tới chỗ Peter; E để nhận. Skin trong hộp chưa nhận thì không mặc được (web, tủ đồ, Cửa hàng trong game đều hiện "Đang giao"). Ở trường ban đêm thì hộp chờ tới lần sau Peter ở nhà hoặc ngoài phố.
+- Tủ đồ trong phòng ngủ Peter (`scripts/home/wardrobe.gd`, cái tủ cạnh tường phía đông): danh sách mọi skin, xem 3D, mặc skin đã có.
+- Skin cũng mặc lên Peter khi lái xe ở thị trấn (góc nhìn thứ ba, `town_world._seat_rider`): skin vừa mặc được nhớ ở máy (`skins.gd` `worn()`/`remember()`, `user://worn_skin.cfg`) ở mọi chỗ mặc (store, tủ đồ, Cửa hàng trong game); đổi skin lúc đang ở phố thì người lái thay đồ ngay. Chưa mặc skin nào thì giữ dáng Peter cũ (`Male_Adult_06`). Đồ Noel dùng chung cho `humanoid_model.gd` và `town_person.gd` qua `scripts/skin_costume.gd`. Chế độ thử (`NEH_STORE_DEMO=1`) dùng file riêng `worn_skin_demo.cfg`, `store_deliveries_demo.cfg`.
+- Skin nhân vật mới phía game (`skins.gd`): `skin-bo-to` (Male_Adult_08), `skin-bac-bao-ve` (Security_Male_01), `skin-ong-gia-noel` (Male_Adult_14 mặc đồ Noel). Cloud chưa bán: thêm từ `docs/store_character_skins.json` vào seeds của neh-school-cloud.
 
 ## Máy chủ game (EC2)
 

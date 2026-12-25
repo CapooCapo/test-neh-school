@@ -1,0 +1,4 @@
+{
+  "_note": "Reels của câu chuyện trên Baboc (hub/web/baboc.js /reels). Đang trống: cốt truyện đang được viết lại. Mỗi reel: {\"author\": {\"name\": \"…\", \"handle\": \"…\"}, \"src\": \"https://…/video.webm hoặc đường dẫn trong hub\", \"caption\": \"…\", \"at\": <ms>}. Reels của người chơi (quay từ minigame hoặc tải lên) lưu ở máy họ.",
+  "reels": []
+}

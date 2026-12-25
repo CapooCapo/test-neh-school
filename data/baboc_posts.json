@@ -1,0 +1,4 @@
+{
+  "_note": "Bài đăng của câu chuyện trên Baboc (baboc.com, hub/web/baboc.js). Đang trống: cốt truyện đang được viết lại. Mỗi bài: {\"author\": {\"name\": \"…\", \"handle\": \"…\", \"color\": \"#…\"}, \"text\": \"…\", \"at\": <ms>, \"reacts\": [], \"comments\": [{\"author\": {…}, \"text\": \"…\", \"at\": <ms>}]}. Game cũng đăng được lúc chơi: gửi {type:\"baboc_post\", author, text} qua hub.",
+  "posts": []
+}

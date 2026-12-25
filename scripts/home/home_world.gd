@@ -38,6 +38,7 @@ var thought_time := 0.0
 var card: Label
 var front_door: Node3D
 var front_touch: Dictionary
+var wardrobe: Control
 # Set by the story when Peter is meant to leave; until then the front door stays shut.
 var exit_action: Callable
 
@@ -85,6 +86,10 @@ func _ready() -> void:
 	story = preload("res://scripts/home/home_story.gd").new()
 	add_child(story)
 	story.setup(self)
+	# The tall cupboard in Peter's room: the skins of NEH School Online (wardrobe.gd).
+	wardrobe = preload("res://scripts/home/wardrobe.gd").new()
+	hud.add_child(wardrobe)
+	wardrobe.setup(self)
 
 func _floor(from: Vector2, to: Vector2, y: float, material: String, tint: Color) -> void:
 	batch.at(Vector3(3, 0, 6))

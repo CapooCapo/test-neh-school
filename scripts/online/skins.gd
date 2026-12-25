@@ -15,7 +15,32 @@ const SKINS := {
 	"skin-giao-vien": {"name": "Áo giáo viên mới", "look": "Female_Adult_12"},
 	"skin-thay-giao": {"name": "Áo thầy dự bị", "look": "Male_Adult_14"},
 	"skin-tham-tu": {"name": "Áo nhà điều tra", "look": "Female_Adult_07"},
+	# The two characters whose look is not on sale yet (the web store's "Nhân vật" collection);
+	# sold once neh-school-cloud seeds them (docs/store_character_skins.json).
+	"skin-bo-to": {"name": "Bơ Tồ", "look": "Male_Adult_08"},
+	"skin-bac-bao-ve": {"name": "Bác bảo vệ", "look": "Security_Male_01"},
+	# Seasonal: Male_Adult_14 in a red suit, hat and beard (humanoid_model.gd "santa").
+	"skin-ong-gia-noel": {"name": "Ông già Noel", "look": "Male_Adult_14:santa"},
 }
+
+# The skin last worn, kept on this machine so the town's rider (town_world.gd) wears it at once,
+# without waiting for the cloud. Written wherever a skin is put on or the account is read.
+static var worn_path := "user://worn_skin.cfg"
+static var _worn := ""
+
+static func worn() -> String:
+	if _worn == "":
+		var file := ConfigFile.new()
+		_worn = str(file.get_value("skin", "worn", DEFAULT_SKIN)) if file.load(worn_path) == OK else DEFAULT_SKIN
+	return _worn
+
+static func remember(item_id: String) -> void:
+	if item_id == "" or item_id == worn():
+		return
+	_worn = item_id
+	var file := ConfigFile.new()
+	file.set_value("skin", "worn", item_id)
+	file.save(worn_path)
 
 static func skin_info(item_id: String) -> Dictionary:
 	if SKINS.has(item_id):

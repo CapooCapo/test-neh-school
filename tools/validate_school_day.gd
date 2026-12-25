@@ -1,7 +1,7 @@
 extends SceneTree
 # Ngày 2 · Ở trường (the Ngày 2 flow), part 1: the chapter in the menu, daylight, the question bank,
-# students in the yard, friends and classmates, the desks of A-103, Tiết 1 (questions, the
-# teacher's follow-up, the seatmate's talk, locked until the group's messages are read), the 09:00
+# students in the yard, friends and classmates, the desks of A-103, Tiết 1 (one question,
+# explained, the seatmate's whispers, no follow-up and no choices), the 09:00
 # break in the corridor (the worried friend, the vending machine), Tiết 2 (the careful friend's
 # homework, SQ01), the lab teacher's notice at 11:00 and lunch at 12:00.
 # Part 2: lunch (the list, the clues outside the limit, the canteen and a table, one main activity
@@ -53,16 +53,21 @@ func wait_card(day: Node, limit := 900) -> bool:
 		await physics_frame
 	return day.card.is_open()
 
+# Answers when called on, picks right or wrong, then reads every page of the explanation.
 func answer(day: Node, rights: Array) -> void:
 	for ok in rights:
+		if day.quiz.stage == "call":
+			day.quiz.choose(0)
+			await frames(2)
 		var slot: int = day.quiz.right_slot()
 		var wrong := (slot + 1) % 4
 		while day.quiz.buttons[wrong].disabled:
 			wrong = (wrong + 1) % 4
 		day.quiz.choose(slot if ok else wrong)
 		await frames(2)
-		day.quiz.advance()
-		await frames(2)
+		while day.quiz.is_open() and day.quiz.stage in ["explain", "small"]:
+			day.quiz.advance()
+			await frames(2)
 
 # Waits for the next card, then picks.
 func pick(day: Node, index := 0) -> void:
@@ -101,8 +106,13 @@ func run() -> void:
 			for a in answers: unique[a] = true
 			sound = sound and answers.size() == 4 and unique.size() == 4 and str(item.get("why", "")) != "" and str(item.q) != ""
 		sound = sound and subject.questions.size() >= 8
-	check(ids == ["ly", "hoa", "sinh", "toan", "giaithuat", "laptrinh"], "Six subjects: lý, hóa, sinh, toán, giải thuật, lập trình")
-	check(sound, "Every subject has 8+ questions of four different answers with an explanation")
+		for item in subject.get("big", []):
+			var unique := {}
+			for a in item.a: unique[a] = true
+			sound = sound and item.a.size() == 4 and unique.size() == 4 and item.notes.size() == 4 and str(item.explain) != ""
+		sound = sound and subject.get("big", []).size() >= 3
+	check(ids == ["ly", "hoa", "sinh", "toan", "giaithuat", "laptrinh", "su"], "Seven subjects: lý, hóa, sinh, toán, giải thuật, lập trình, sử")
+	check(sound, "Every subject has 8+ small and 3+ theory questions, four different answers, explained")
 	check(SchoolDay.PERIODS.size() == 4 and SchoolDay.clock_of(SchoolDay.MORNING) == "07:30" and SchoolDay.clock_of(SchoolDay.RECESS) == "09:00" and SchoolDay.clock_of(SchoolDay.AFTERNOON_ENDS) == "16:15", "Timetable: 2 periods + 09:00 break, lunch, 2 periods, out at 16:15")
 
 	set_meta("school_day", true)
@@ -159,24 +169,40 @@ func run() -> void:
 	check(await wait_quiz(day, true), "Tiết 1's questions open")
 	check(day.minute >= SchoolDay.MORNING and day.crowd.teacher != null and day.period == 0, "07:30 or later, a teacher at the board (%s)" % day.clock_text())
 	check(school.progression.panel_visible() and not school.simulation_active(), "The questions pause the day")
-	check(day.quiz.header.text.contains("Câu 1/3") and struck(day) == 0, "Three questions, all four answers open")
-	await answer(day, [true, false, true])
-	check(day.right == 2 and day.asked == 3 and int(day.gear.knowledge) == 2, "Two right, one wrong: +2 kiến thức (%d)" % int(day.gear.knowledge))
-	check(await wait_card(day) and day.card.buttons[0].text == "Hỏi thêm", "After the questions: ask more, take notes, or not")
-	await pick(day, 0)
-	await pick(day, 0)
-	check(int(day.gear.knowledge) == 3, "Asking more: +1 kiến thức")
-	await wait_card(day)
-	check(day.card.heading.text.contains(State.who(day.story, "seatmate")) and day.card.buttons[0].disabled, "The seatmate: the missing student locked until the group's messages are read")
-	day.card.pick(0)
+	var shown: Array = day.quiz.buttons.filter(func(b: Button) -> bool: return b.visible)
+	check(day.quiz.stage == "call" and day.quiz.question.text == day.line("called_on", "") and day.quiz.name_tag.text == day.subjects[0].teacher and shown.size() == 3, "First the teacher calls: '%s', answer / hint / don't know" % day.quiz.question.text)
+	day.quiz.choose(0)
 	await frames(2)
-	check(day.card.is_open(), "A locked option does nothing")
-	await pick(day, 1)
-	await pick(day, 0)
-	for i in range(600):
+	check(day.quiz.stage == "ask" and day.quiz.header.text.contains("Câu hỏi") and day.quiz.questions.size() == 1 and day.quiz.is_big() and struck(day) == 0, "Then one question, all four answers open")
+	var big: Dictionary = day.quiz.questions[0]
+	var wrong_slot: int = (day.quiz.right_slot() + 1) % 4
+	var wrong_text := str(day.quiz.buttons[wrong_slot].text)
+	var wrong_note := str(big.notes[day.quiz.order[wrong_slot]])
+	day.quiz.choose(wrong_slot)
+	await frames(2)
+	check(day.quiz.stage == "explain" and not day.quiz.cards.visible and day.quiz.verdict.text.contains("Chưa đúng"), "Wrong: the explanation is a dialogue of its own, the answer cards go away")
+	check(day.quiz.question.text.contains(wrong_text) and day.quiz.question.text.contains(wrong_note) and day.quiz.go.visible, "Page 1: what the picked answer means")
+	await frames(400)
+	check(day.quiz.is_open(), "No timer: the explanation stays until the player goes on")
+	day.quiz.advance()
+	await frames(2)
+	check(day.quiz.question.text.contains(str(big.a[0])) and day.quiz.question.text.contains(str(big.explain)) and not day.quiz.verdict.visible, "Page 2: the right answer and why")
+	day.quiz.advance()
+	await frames(2)
+	check(not day.quiz.is_open() and day.right == 0 and day.asked == 1 and int(day.gear.knowledge) == 0, "Wrong: no kiến thức (%d)" % int(day.gear.knowledge))
+	var picked_any := false
+	var whispered := false
+	var heard := false
+	for i in range(1200):
 		if day.step == SchoolDay.Step.RECESS and not day.busy:
 			break
+		picked_any = picked_any or day.card.is_open()
+		var sub: Label = school.progression.subtitle_label
+		whispered = whispered or sub.visible and sub.text.begins_with(State.who(day.story, "seatmate") + " (thì thầm)")
+		heard = heard or day.whispering and day.whisper.playing
 		await physics_frame
+	check(whispered and not picked_any, "After Tiết 1 the seatmate whispers, nothing to pick")
+	check(heard and not day.whispering, "The whispering is heard while he talks, quiet after")
 	check(day.step == SchoolDay.Step.RECESS and day.clock_text().begins_with("09:0"), "09:00 · the break (%s)" % day.clock_text())
 	check(not day.seated and day.door_spot.visible and day.chatter_spot.visible and day.vending_spot.visible, "Out in the corridor: a friend at the door, a classmate, the vending machine")
 	check(day.life.mode == "break" and day.crowd.classmates.is_empty(), "The 09:00 break fills the corridors and yard (%d)" % day.life.population())
@@ -193,12 +219,8 @@ func run() -> void:
 	check(not day.card.is_open() and State.has_note(day.gear, "activities"), "The notice board read in passing, noted")
 	# Tiết 2.
 	day.sit()
-	check(await wait_quiz(day, true) and day.period == 1 and day.quiz.header.text.contains(day.subjects[1].title), "Tiết 2: %s" % day.subjects[1].title)
+	check(await wait_card(day) and day.period == 1 and not day.quiz.is_open(), "Tiết 2: %s, a lecture with no question" % day.subjects[1].title)
 	check(day.minute >= SchoolDay.RECESS_ENDS, "09:15 or later (%s)" % day.clock_text())
-	await answer(day, [true, true, true])
-	await pick(day, 1)
-	check(State.has_note(day.gear, "lesson_" + day.subjects[1].id), "Notes taken on the lesson")
-	await wait_card(day)
 	check(day.card.heading.text == State.who(day.story, "careful"), "After Tiết 2: the careful friend")
 	await pick(day, 1)
 	await pick(day, 0)
@@ -271,14 +293,13 @@ func part_two(school: Node3D, day: Node, player: CharacterBody3D) -> void:
 			break
 	check(day.step == SchoolDay.Step.BACK and day.crowd.classmates.size() == SchoolDay.CLASSMATES and day.life.mode == "class", "13:00: the classes fill up again")
 	day.sit()
-	await wait_card(day)
-	check(day.period == 2 and day.card.buttons.size() == 3 and day.card.buttons[1].text == "Xin gợi ý", "Tiết 3: called on, answer / hint / don't know")
-	await pick(day, 1)
-	check(await wait_quiz(day, true) and struck(day) == 2 and not day.quiz.buttons[day.quiz.right_slot()].disabled, "With a hint: two wrong answers struck out")
+	check(await wait_quiz(day, true) and day.period == 2 and day.quiz.stage == "call" and day.quiz.buttons[1].text == "Xin gợi ý", "Tiết 3: called on, answer / hint / don't know")
+	day.quiz.choose(1)
+	await frames(2)
+	check(day.quiz.stage == "ask" and struck(day) == 2 and not day.quiz.buttons[day.quiz.right_slot()].disabled, "With a hint: two wrong answers struck out")
 	var knowledge: int = int(day.gear.knowledge)
-	await answer(day, [true, true, true])
+	await answer(day, [true])
 	check(int(day.gear.knowledge) == knowledge + 1, "A hinted period is worth half (+1)")
-	await pick(day, 2)
 	for i in range(600):
 		if State.has_note(day.gear, "school_notice"):
 			break
@@ -287,15 +308,14 @@ func part_two(school: Node3D, day: Node, player: CharacterBody3D) -> void:
 	check(String(day.phone.phone.threads["truong"].log[-1].text) == day.line("afternoon_notice", ""), "The school's notice comes to the phone, noted")
 	await wait_card(day)
 	check(day.period == 3 and day.card.heading.text.contains("Bài tập nhóm"), "Tiết 4: group work")
+	knowledge = int(day.gear.knowledge)
 	await pick(day, 0)
-	check(await wait_quiz(day, true), "Group work: the short test")
-	await answer(day, [true, true, true])
-	await pick(day, 2)
+	check(not day.quiz.is_open() and State.has(day.gear, "group_work_joined") and int(day.gear.knowledge) == knowledge + 1, "Group work joined: +1 kiến thức, no question")
 	for i in range(900):
 		if day.hangout == "asked" and not day.busy:
 			break
 		await physics_frame
-	check(day.step == SchoolDay.Step.AFTER and day.clock_text().begins_with("16:1") and day.right == 11 and day.asked == 12, "16:15 · out of class, free (%d/%d right today)" % [day.right, day.asked])
+	check(day.step == SchoolDay.Step.AFTER and day.clock_text().begins_with("16:1") and day.right == 1 and day.asked == 2, "16:15 · out of class, free (%d/%d right today)" % [day.right, day.asked])
 	check(not day.card.is_open() and day.crowd.classmates.is_empty() and String(day.phone.phone.threads["nhom"].log[-1].text).contains("chỗ cũ"), "No list: the group texts 'Ra chỗ cũ không?'")
 	check(day.phone.phone.replies.get_child_count() == 2, "Two answers in the chat: Ok / Không đi")
 	day.phone._on_reply(0)
@@ -321,7 +341,9 @@ func part_two(school: Node3D, day: Node, player: CharacterBody3D) -> void:
 	check(day.card.buttons[2].disabled, "Asking Huna herself is for the classmate's homework")
 	await pick(day, 1)
 	check(await wait_quiz(day, true) and day.quiz_mode == "homework" and struck(day) == 2, "Homework with a hint: %s" % day.homework_subject.get("title", ""))
-	await answer(day, [true, true, true])
+	check(day.quiz.questions.size() == 1 and day.quiz.is_big() and day.quiz.name_tag.text == "Bài tập", "Homework is one big question")
+	await answer(day, [true])
+	check(not day.quiz.is_open(), "One answer and its explanation close the homework")
 	await pick(day, 0)
 	check(State.has(day.gear, "homework_completed") and int(day.gear.knowledge) == knowledge + 1, "Homework done: +1 kiến thức with the hint")
 	# The lab's repair.
